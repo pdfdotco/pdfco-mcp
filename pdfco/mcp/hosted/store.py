@@ -10,7 +10,8 @@ Layers, outermost first:
    every request failing.
 3. LogStoreErrors logs a failed DynamoDB call, which the library does not
    always surface.
-4. DynamoDBStore writes one item per entry, with the TTL in the `ttl`
+4. ConsistentDynamoDBStore writes one item per entry, reads with
+   ConsistentRead, with the TTL in the `ttl`
    attribute. Items past their TTL read as missing before DynamoDB removes them.
 """
 
@@ -147,7 +148,7 @@ def build_storage(settings: HostedSettings) -> Storage:
         return Storage(store=_clamped(backend), backend=backend)
 
     try:
-        from key_value.aio.stores.dynamodb import DynamoDBStore
+        from pdfco.mcp.hosted.dynamodb import ConsistentDynamoDBStore
     except ImportError as error:
         raise RuntimeError(
             "Hosted mode stores sessions in DynamoDB. Install pdfco-mcp[hosted]."
@@ -155,7 +156,9 @@ def build_storage(settings: HostedSettings) -> Storage:
 
     # The table, its key schema and TTL are created by the infrastructure; the
     # server only checks that the table exists when it starts.
-    backend = DynamoDBStore(table_name=settings.dynamodb_table, auto_create=False)
+    backend = ConsistentDynamoDBStore(
+        table_name=settings.dynamodb_table, auto_create=False
+    )
     encrypted = FernetEncryptionWrapper(
         LogStoreErrors(backend),
         fernet=Fernet(settings.storage_encryption_key),

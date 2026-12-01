@@ -1,5 +1,6 @@
 """S4: the state store on DynamoDB (moto, in-process), encrypted, every row with a TTL."""
 
+import asyncio
 import dataclasses
 import logging
 import time
@@ -13,15 +14,16 @@ import pytest
 from botocore.exceptions import ClientError
 from cryptography.fernet import Fernet
 from key_value.aio.errors import StoreSetupError
-from key_value.aio.stores.dynamodb import DynamoDBStore
 from moto.server import ThreadedMotoServer
 
+import pdfco.mcp.hosted.app as app_module
 from pdfco.mcp.hosted.app import (
     USED_CLIENT_SECONDS,
     build_auth,
     build_hosted_server,
     build_http_app,
 )
+from pdfco.mcp.hosted.dynamodb import ConsistentDynamoDBStore
 from pdfco.mcp.hosted.limits import REGISTRATIONS_PER_MINUTE
 from pdfco.mcp.hosted.store import UNUSED_CLIENT_SECONDS, build_storage
 
@@ -249,7 +251,7 @@ def throttled(monkeypatch):
                 "GetItem",
             )
 
-        monkeypatch.setattr(DynamoDBStore, "_get_managed_entry", fail)
+        monkeypatch.setattr(ConsistentDynamoDBStore, "_get_managed_entry", fail)
 
     return arm
 
@@ -293,3 +295,56 @@ async def test_a_failed_lifetime_write_still_returns_the_tokens(
     async with serve() as http:
         jwt = await sign_in(http, oauth.add_user("alice", "101", "key-alice"))
         assert (await initialize(http, jwt)).status_code == 200
+
+
+async def test_every_read_is_strongly_consistent(
+    serve_store, oauth, table, monkeypatch
+):
+    reads = []
+    original = ConsistentDynamoDBStore._get_managed_entry
+
+    async def spy(self, *, key, collection):
+        client = self._connected_client
+        get_item = client.get_item
+
+        async def recording_get_item(**kwargs):
+            reads.append(kwargs.get("ConsistentRead"))
+            return await get_item(**kwargs)
+
+        client.get_item = recording_get_item
+        try:
+            return await original(self, key=key, collection=collection)
+        finally:
+            client.get_item = get_item
+
+    monkeypatch.setattr(ConsistentDynamoDBStore, "_get_managed_entry", spy)
+    flow = {}
+    async with serve_store(settings_for(table)) as (http, _):
+        jwt = await sign_in(http, oauth.add_user("alice", "101", "key-alice"), flow)
+        assert (await initialize(http, jwt)).status_code == 200
+        assert (await refresh(http, flow)).status_code == 200
+    assert reads and all(r is True for r in reads), reads
+
+
+async def test_a_slow_lifetime_write_does_not_hold_the_refresh(
+    serve, oauth, proxy, monkeypatch, caplog
+):
+    flow = {}
+    original = proxy._client_store.put
+
+    async def put(*, key, value, ttl=None, **kwargs):
+        if ttl == USED_CLIENT_SECONDS and flow:
+            await asyncio.sleep(30)
+        return await original(key=key, value=value, ttl=ttl, **kwargs)
+
+    monkeypatch.setattr(app_module, "KEEP_CLIENT_SECONDS", 0.2)
+    monkeypatch.setattr(proxy._client_store, "put", put)
+    async with serve() as http:
+        await sign_in(http, oauth.add_user("alice", "101", "key-alice"), flow)
+        started = time.monotonic()
+        with caplog.at_level(logging.WARNING, logger="pdfco.mcp.hosted.app"):
+            response = await refresh(http, flow)
+        elapsed = time.monotonic() - started
+    assert response.status_code == 200, response.text
+    assert elapsed < 2, elapsed
+    assert any("Gave up extending" in r.getMessage() for r in caplog.records)

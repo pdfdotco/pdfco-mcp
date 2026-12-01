@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
@@ -58,6 +59,10 @@ REFRESH_TOKEN_SECONDS = MAX_ENTRY_SECONDS
 # token, so a returning user never holds a valid refresh token for a client
 # the server has forgotten.
 USED_CLIENT_SECONDS = REFRESH_TOKEN_SECONDS
+# How long a token response may wait for that lifetime write. The tokens are
+# already issued by then, so a slow store must not hold them back past the
+# client's timeout (Claude waits 10 s for /token).
+KEEP_CLIENT_SECONDS = 2.0
 
 # Local-only tools. upload_file opens a path on the machine the server runs on,
 # which in hosted mode is the container.
@@ -165,17 +170,25 @@ class PdfcoOAuthProxy(OAuthProxy):
         Only a record that exists is written back: CIMD clients and the
         synthesized upstream client are never stored, and must not be.
         The tokens are already issued (and on refresh the old refresh token is
-        already gone), so a failed write is logged, not raised: the record
+        already gone), so a failed or slow write is logged, not raised, and
+        never holds the response longer than KEEP_CLIENT_SECONDS: the record
         keeps its previous lifetime and the next refresh tries again.
         """
         if client_id is None:
             return
         try:
-            stored = await self._client_store.get(key=client_id)
-            if stored is None or stored.cimd_document is not None:
-                return
-            await self._client_store.put(
-                key=client_id, value=stored, ttl=USED_CLIENT_SECONDS
+            async with asyncio.timeout(KEEP_CLIENT_SECONDS):
+                stored = await self._client_store.get(key=client_id)
+                if stored is None or stored.cimd_document is not None:
+                    return
+                await self._client_store.put(
+                    key=client_id, value=stored, ttl=USED_CLIENT_SECONDS
+                )
+        except TimeoutError:
+            logger.warning(
+                "Gave up extending the lifetime of client %s after %s s",
+                client_id,
+                KEEP_CLIENT_SECONDS,
             )
         except Exception:
             logger.exception("Could not extend the lifetime of client %s", client_id)
