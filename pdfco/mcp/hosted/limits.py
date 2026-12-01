@@ -13,6 +13,9 @@ from collections.abc import Callable
 # with one userinfo call. 300 a minute stops a runaway session, not a busy one.
 MCP_REQUESTS_PER_MINUTE = 300
 TOKEN_REFRESHES_PER_MINUTE = 10
+# Per task, all clients together. The WAF rule on /register limits each source
+# address; this bounds how fast DCR records can be created at all.
+REGISTRATIONS_PER_MINUTE = 60
 WINDOW_SECONDS = 60
 
 

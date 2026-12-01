@@ -5,6 +5,7 @@ import asyncio
 import httpx
 import httpx2
 import pytest
+from key_value.aio.stores.memory import MemoryStore
 
 from pdfco.mcp.hosted.app import UPSTREAM_TIMEOUT_SECONDS, build_auth
 from pdfco.mcp.hosted.middleware import log_token_error_response
@@ -216,7 +217,7 @@ async def test_refresh_works_when_upstream_is_up(serve, oauth):
 
 
 async def test_upstream_calls_give_up_after_five_seconds(serve, oauth):
-    client = build_auth(SETTINGS)._create_upstream_oauth_client()
+    client = build_auth(SETTINGS, MemoryStore())._create_upstream_oauth_client()
     assert UPSTREAM_TIMEOUT_SECONDS == 5.0
     assert client._client.timeout == httpx2.Timeout(UPSTREAM_TIMEOUT_SECONDS)
     # Guards the private attribute the hook is attached through.
