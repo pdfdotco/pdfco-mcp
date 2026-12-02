@@ -23,6 +23,7 @@ from pdfco.mcp.hosted.app import (
     build_hosted_server,
     build_http_app,
 )
+from pdfco.mcp.hosted.activation import Activation
 from pdfco.mcp.hosted.dynamodb import ConsistentDynamoDBStore
 from pdfco.mcp.hosted.limits import REGISTRATIONS_PER_MINUTE
 from pdfco.mcp.hosted.store import UNUSED_CLIENT_SECONDS, build_storage
@@ -105,7 +106,9 @@ def serve_store(oauth, api):
             return client
 
         proxy._create_upstream_oauth_client = create_client
-        app = build_http_app(build_hosted_server(proxy, storage))
+        app = build_http_app(
+            build_hosted_server(proxy, storage, Activation(everyone=True))
+        )
         async with app.router.lifespan_context(app):
             transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
             async with httpx.AsyncClient(
