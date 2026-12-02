@@ -1,10 +1,17 @@
 import asyncio
 import time
 from pdfco.mcp.server import mcp, READ_ONLY, ADDITIVE_WRITE
-from pdfco.mcp.services.client import PDFCoClient
+from pdfco.mcp.services.client import PDFCoClient, in_hosted_session
 from pdfco.mcp.models import BaseResponse
 
 from pydantic import Field
+
+# Hosted bounds for wait_job_completion. Each status check costs credits, and
+# Claude stops waiting for a tool call after 240 seconds, so a hosted call
+# checks at most every 5 seconds and gives up within 200 seconds whatever the
+# caller asks for.
+HOSTED_MIN_INTERVAL_SECONDS = 5
+HOSTED_MAX_TIMEOUT_SECONDS = 200
 
 
 async def _get_job_status(job_id: str, api_key: str = "") -> BaseResponse:
@@ -77,6 +84,9 @@ async def wait_job_completion(
     """
     Wait for a job to complete
     """
+    if in_hosted_session():
+        interval = max(interval, HOSTED_MIN_INTERVAL_SECONDS)
+        timeout = min(timeout, HOSTED_MAX_TIMEOUT_SECONDS)
     start_time = time.time()
     job_check_count = 0
     credits_used = 0

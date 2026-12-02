@@ -9,6 +9,7 @@ from fastmcp.server.auth.oauth_proxy.models import UpstreamTokenSet
 from fastmcp.server.auth.oauth_proxy.upstream import AsyncOAuth2Client
 from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.transforms import GetToolNext, Transform, Visibility
+from fastmcp.server.transforms.tool_transform import ToolTransform
 from fastmcp.tools import Tool
 from fastmcp.tools.tool_transform import ArgTransformConfig, ToolTransformConfig
 from fastmcp.utilities.versions import VersionSpec
@@ -37,6 +38,10 @@ from pdfco.mcp.hosted.settings import HostedSettings
 from pdfco.mcp.hosted.store import MAX_ENTRY_SECONDS, Storage, build_storage
 from pdfco.mcp.hosted.verifier import UserinfoVerifier
 from pdfco.mcp.server import mcp as local_mcp
+from pdfco.mcp.tools.apis.job import (
+    HOSTED_MAX_TIMEOUT_SECONDS,
+    HOSTED_MIN_INTERVAL_SECONDS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -261,6 +266,23 @@ def build_hosted_server(
     hosted.mount(local_mcp)
     hosted.add_transform(HideApiKey())
     hosted.add_transform(Visibility(False, names=HOSTED_EXCLUDED_TOOLS))
+    # The tool enforces these bounds in a hosted session; the schema shows them.
+    hosted.add_transform(
+        ToolTransform(
+            {
+                "wait_job_completion": ToolTransformConfig(
+                    arguments={
+                        "interval": ArgTransformConfig(
+                            default=HOSTED_MIN_INTERVAL_SECONDS
+                        ),
+                        "timeout": ArgTransformConfig(
+                            default=HOSTED_MAX_TIMEOUT_SECONDS
+                        ),
+                    }
+                )
+            }
+        )
+    )
     hosted.add_middleware(ActivationMiddleware(activation))
     logger.info("Hosted server is %s", activation.describe())
 
