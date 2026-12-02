@@ -34,6 +34,7 @@ from pdfco.mcp.hosted.middleware import (
     log_token_error_response,
     mark_rate_limited,
 )
+from pdfco.mcp.hosted.request_log import RequestLogMiddleware, ToolCallLogMiddleware
 from pdfco.mcp.hosted.settings import HostedSettings
 from pdfco.mcp.hosted.store import MAX_ENTRY_SECONDS, Storage, build_storage
 from pdfco.mcp.hosted.verifier import UserinfoVerifier
@@ -283,6 +284,8 @@ def build_hosted_server(
             }
         )
     )
+    # Added first, so it is outermost and also logs calls the activation refuses.
+    hosted.add_middleware(ToolCallLogMiddleware())
     hosted.add_middleware(ActivationMiddleware(activation))
     logger.info("Hosted server is %s", activation.describe())
 
@@ -297,11 +300,15 @@ def build_http_app(hosted: FastMCP):
     # Passed to http_app, the middleware sits inside the authentication
     # middleware, so it sees the 401 the /mcp route produces and the errors
     # the OAuth routes raise.
-    return hosted.http_app(
+    app = hosted.http_app(
         path=MCP_PATH,
         stateless_http=True,
         middleware=[Middleware(BackendUnavailableMiddleware)],
     )
+    # Added after the app is built, so it wraps everything else and logs every
+    # response, including those the authentication middleware produces.
+    app.add_middleware(RequestLogMiddleware)
+    return app
 
 
 def build_hosted_app(settings: HostedSettings):
