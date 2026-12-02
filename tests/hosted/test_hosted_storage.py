@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import json
 import logging
 import time
 import uuid
@@ -24,6 +25,9 @@ from pdfco.mcp.hosted.app import (
     build_http_app,
 )
 from pdfco.mcp.hosted.activation import Activation
+import pdfco.mcp.hosted.dcr_metric as dcr_metric
+import pdfco.mcp.hosted.request_log as request_log
+from pdfco.mcp.hosted.dcr_metric import METRIC, count_dcr_records
 from pdfco.mcp.hosted.dynamodb import ConsistentDynamoDBStore
 from pdfco.mcp.hosted.limits import REGISTRATIONS_PER_MINUTE
 from pdfco.mcp.hosted.store import UNUSED_CLIENT_SECONDS, build_storage
@@ -351,3 +355,86 @@ async def test_a_slow_lifetime_write_does_not_hold_the_refresh(
     assert response.status_code == 200, response.text
     assert elapsed < 2, elapsed
     assert any("Gave up extending" in r.getMessage() for r in caplog.records)
+
+
+@pytest.fixture
+def emitted():
+    """Lines written to the hosted events logger."""
+    handler = logging.Handler(logging.INFO)
+    lines = []
+    handler.emit = lambda record: lines.append(record.getMessage())
+    level = request_log.events.level
+    request_log.events.addHandler(handler)
+    request_log.events.setLevel(logging.INFO)
+    yield lines
+    request_log.events.removeHandler(handler)
+    request_log.events.setLevel(level)
+
+
+def dcr_counts(lines) -> list[int]:
+    return [json.loads(line)[METRIC] for line in lines if '"_aws"' in line]
+
+
+async def test_only_dcr_records_are_counted(serve_store, oauth, table):
+    async with serve_store(settings_for(table)) as (http, proxy):
+        for _ in range(3):
+            registered = await register_client(http, "http://localhost:5555/callback")
+            assert registered.status_code == 201
+        # A sign-in registers one more client and writes tokens, codes and
+        # transactions into other collections.
+        await sign_in(http, oauth.add_user("alice", "101", "key-alice"))
+        backend = proxy._client_storage.key_value.key_value.key_value
+        assert await count_dcr_records(backend) == 4
+
+
+async def test_startup_reports_the_count_as_one_emf_line(serve_store, table, emitted):
+    async with serve_store(settings_for(table)):
+        pass
+    [line] = [line for line in emitted if '"_aws"' in line]
+    document = json.loads(line)
+    [directive] = document["_aws"]["CloudWatchMetrics"]
+    assert directive == {
+        "Namespace": "PdfcoMcp",
+        "Dimensions": [[]],
+        "Metrics": [{"Name": "DcrClientRecords", "Unit": "Count"}],
+    }
+    assert abs(document["_aws"]["Timestamp"] - time.time() * 1000) < 60_000
+    assert document[METRIC] == 0
+    assert "\n" not in line
+
+
+async def test_a_failed_count_is_logged_and_reports_nothing(
+    serve_store, table, emitted, monkeypatch, caplog
+):
+    async def fail(store):
+        raise ClientError({"Error": {"Code": "AccessDeniedException"}}, "Query")
+
+    monkeypatch.setattr(dcr_metric, "count_dcr_records", fail)
+    with caplog.at_level(logging.WARNING, logger="pdfco.mcp.hosted.dcr_metric"):
+        async with serve_store(settings_for(table)):
+            pass
+    assert dcr_counts(emitted) == []
+    assert "Could not count DCR client records: ClientError" in caplog.text
+
+
+def test_the_memory_store_reports_no_metric():
+    assert not build_storage(SETTINGS).counts_dcr_records
+
+
+async def test_the_count_repeats_every_hour(monkeypatch):
+    sleeps, reports = [], []
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) > 2:
+            raise asyncio.CancelledError
+
+    async def report(store):
+        reports.append(store)
+
+    monkeypatch.setattr(dcr_metric.asyncio, "sleep", sleep)
+    monkeypatch.setattr(dcr_metric, "report_once", report)
+    with pytest.raises(asyncio.CancelledError):
+        await dcr_metric.report_hourly("store")
+    assert sleeps == [3600, 3600, 3600]
+    assert reports == ["store", "store"]

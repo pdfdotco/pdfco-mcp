@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
@@ -258,9 +259,21 @@ def build_hosted_server(
             # Fails startup when the table is missing or not readable, so a
             # bad deployment never serves a request.
             await storage.backend.setup()
+            reporter = None
+            if storage.counts_dcr_records:
+                from pdfco.mcp.hosted.dcr_metric import report_hourly, report_once
+
+                # The first count is part of startup, so every task reports
+                # at least once however briefly it runs; a failure only logs.
+                await report_once(storage.backend)
+                reporter = asyncio.create_task(report_hourly(storage.backend))
             try:
                 yield {}
             finally:
+                if reporter is not None:
+                    reporter.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await reporter
                 await storage.backend.close()
 
     hosted = FastMCP("pdfco", auth=auth, lifespan=lifespan)
