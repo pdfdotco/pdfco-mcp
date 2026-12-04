@@ -120,7 +120,9 @@ async def test_forwarded_address_and_trace_id_are_used(serve, events):
         await http.get(
             "/healthz",
             headers={
-                "X-Forwarded-For": "203.0.113.7, 10.0.0.1",
+                # The first entry is whatever the client sent; the ALB
+                # appends the address it saw.
+                "X-Forwarded-For": "198.51.100.66, 203.0.113.7",
                 "X-Amzn-Trace-Id": "Root=1-abc",
             },
         )

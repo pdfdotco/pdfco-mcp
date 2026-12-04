@@ -1,7 +1,8 @@
 """One JSON line per HTTP request and per tool call, and nothing sensitive in either.
 
-HTTP line: request id, client IP, method, path without the query, status,
-duration. Tool line: the same request id, tool name, user id, duration, outcome.
+HTTP line: request id, client IP (as the load balancer saw it), method, path
+without the query, status, duration. Tool line: the same request id, tool name,
+user id, duration, outcome.
 Tokens, API keys, file URLs, tool arguments and query strings are never logged;
 query strings carry OAuth codes and state (`/auth/callback?code=...`), which is
 also why uvicorn's own access log is turned off in hosted mode.
@@ -50,9 +51,15 @@ def _header(scope: Scope, name: bytes) -> str | None:
 
 
 def _client_ip(scope: Scope) -> str | None:
+    """The address the load balancer saw: the last X-Forwarded-For entry.
+
+    The ALB, in its default append mode, adds the address of its peer at the
+    end; entries before it come from the client and can be anything. This
+    assumes one trusted proxy (the ALB) with client port preservation off.
+    """
     forwarded = _header(scope, b"x-forwarded-for")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        return forwarded.split(",")[-1].strip()
     client = scope.get("client")
     return client[0] if client else None
 

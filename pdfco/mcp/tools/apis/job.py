@@ -87,12 +87,31 @@ async def wait_job_completion(
     if in_hosted_session():
         interval = max(interval, HOSTED_MIN_INTERVAL_SECONDS)
         timeout = min(timeout, HOSTED_MAX_TIMEOUT_SECONDS)
-    start_time = time.time()
+    # One deadline for the status requests and the waits between them, so the
+    # call returns within `timeout` however slow a single check is.
+    deadline = time.time() + timeout
     job_check_count = 0
     credits_used = 0
     credits_remaining = 0
+
+    def timed_out() -> BaseResponse:
+        return BaseResponse(
+            status="error",
+            content="Job timed out",
+            credits_used=credits_used,
+            credits_remaining=credits_remaining,
+            tips=f"Job check count: {job_check_count}",
+        )
+
     while True:
-        response = await _get_job_status(job_id, api_key=api_key)
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            return timed_out()
+        try:
+            async with asyncio.timeout(remaining):
+                response = await _get_job_status(job_id, api_key=api_key)
+        except TimeoutError:
+            return timed_out()
         job_check_count += 1
         credits_used += response.credits_used or 0
         credits_remaining = response.credits_remaining or 0
@@ -112,12 +131,7 @@ async def wait_job_completion(
                 credits_remaining=credits_remaining,
                 tips=f"Job status: {response.status}. Job check count: {job_check_count}",
             )
-        await asyncio.sleep(interval)
-        if time.time() - start_time > timeout:
-            return BaseResponse(
-                status="error",
-                content="Job timed out",
-                credits_used=credits_used,
-                credits_remaining=credits_remaining,
-                tips=f"Job check count: {job_check_count}",
-            )
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            return timed_out()
+        await asyncio.sleep(min(interval, remaining))
