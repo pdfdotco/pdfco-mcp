@@ -30,11 +30,11 @@ def run_hosted(port: int):
     uvicorn.run(app, host="0.0.0.0", port=port, access_log=False)
 
 
-# Removed in 0.1.0: these served every tool without authentication, on the
+# Removed in 0.1.1: these served every tool without authentication, on the
 # operator's X_API_KEY, and let callers upload files from the server machine.
 REMOVED_TRANSPORTS = ("sse", "streamable-http")
 REMOVED_TRANSPORT_MESSAGE = (
-    "The {transport} transport was removed in pdfco-mcp 0.1.0 because it served "
+    "The {transport} transport was removed in pdfco-mcp 0.1.1 because it served "
     "every tool to anyone who could reach the port, without authentication. "
     "Run pdfco-mcp with no arguments to use it locally over stdio, or connect "
     "to the hosted PDF.co MCP server for remote access."
