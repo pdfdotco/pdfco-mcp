@@ -29,6 +29,8 @@ class HostedSettings:
     # None means the in-memory store, for local development only.
     dynamodb_table: str | None = None
     storage_encryption_key: str | None = None
+    # PDFCO_MCP_ALLOWED_USERS as given; parsed by activation.Activation.
+    allowed_users: str | None = None
 
     def __repr__(self) -> str:
         # Keep the secrets out of tracebacks and logs.
@@ -66,4 +68,5 @@ class HostedSettings:
                     "PDFCO_MCP_STORAGE_ENCRYPTION_KEY is not a Fernet key "
                     "(32 url-safe base64-encoded bytes)."
                 ) from None
+        values["allowed_users"] = env.get("PDFCO_MCP_ALLOWED_USERS")
         return cls(**values)

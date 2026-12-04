@@ -8,6 +8,7 @@ import pytest
 from key_value.aio.stores.memory import MemoryStore
 
 import pdfco.mcp.hosted.verifier as verifier_module
+from pdfco.mcp.hosted.activation import Activation
 from pdfco.mcp.hosted.app import build_auth, build_hosted_server, build_http_app
 
 from .flow import BASE_URL, SETTINGS, FakeOAuth
@@ -51,7 +52,13 @@ def proxy(oauth, store):
 
 
 @pytest.fixture
-def serve(proxy, api):
+def activation() -> Activation:
+    """Open to everyone; the activation tests override this fixture."""
+    return Activation(everyone=True)
+
+
+@pytest.fixture
+def serve(proxy, api, activation):
     """`async with serve() as http:` runs the hosted app in-process.
 
     The app's lifespan has to start and stop in the same task, which an async
@@ -60,7 +67,7 @@ def serve(proxy, api):
 
     @asynccontextmanager
     async def _serve():
-        app = build_http_app(build_hosted_server(proxy))
+        app = build_http_app(build_hosted_server(proxy, activation=activation))
         async with app.router.lifespan_context(app):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app), base_url=BASE_URL

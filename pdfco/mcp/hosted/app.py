@@ -19,6 +19,7 @@ from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from pdfco.mcp.hosted.activation import Activation, ActivationMiddleware
 from pdfco.mcp.hosted.limits import (
     MCP_REQUESTS_PER_MINUTE,
     REGISTRATIONS_PER_MINUTE,
@@ -238,7 +239,11 @@ def build_auth(settings: HostedSettings, client_storage: AsyncKeyValue) -> OAuth
     )
 
 
-def build_hosted_server(auth: OAuthProxy, storage: Storage | None = None) -> FastMCP:
+def build_hosted_server(
+    auth: OAuthProxy,
+    storage: Storage | None = None,
+    activation: Activation = Activation(),
+) -> FastMCP:
     lifespan = None
     if storage is not None:
 
@@ -256,6 +261,8 @@ def build_hosted_server(auth: OAuthProxy, storage: Storage | None = None) -> Fas
     hosted.mount(local_mcp)
     hosted.add_transform(HideApiKey())
     hosted.add_transform(Visibility(False, names=HOSTED_EXCLUDED_TOOLS))
+    hosted.add_middleware(ActivationMiddleware(activation))
+    logger.info("Hosted server is %s", activation.describe())
 
     @hosted.custom_route("/healthz", methods=["GET"], include_in_schema=False)
     async def healthz(_: Request) -> JSONResponse:
@@ -277,6 +284,7 @@ def build_http_app(hosted: FastMCP):
 
 def build_hosted_app(settings: HostedSettings):
     storage = build_storage(settings)
+    activation = Activation.parse(settings.allowed_users)
     return build_http_app(
-        build_hosted_server(build_auth(settings, storage.store), storage)
+        build_hosted_server(build_auth(settings, storage.store), storage, activation)
     )
