@@ -38,7 +38,7 @@ def test_removed_network_transports_exit_without_starting_a_server(
     with pytest.raises(SystemExit) as exited:
         invoke(monkeypatch, *argv)
     message = str(exited.value.code)
-    assert f"The {argv[0]} transport was removed" in message
+    assert f"The {argv[0]} transport was removed in pdfco-mcp 0.1.1" in message
     assert "without authentication" in message
     assert run == []
 
