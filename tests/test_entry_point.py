@@ -23,19 +23,23 @@ def test_no_arguments_runs_stdio(monkeypatch, run):
     assert run == [{"transport": "stdio"}]
 
 
-def test_streamable_http_without_path_uses_fastmcp_default(monkeypatch, run):
-    invoke(monkeypatch, "streamable-http", "8000")
-    assert run == [{"transport": "streamable-http", "host": "0.0.0.0", "port": 8000}]
-
-
-def test_streamable_http_with_path(monkeypatch, run):
-    invoke(monkeypatch, "streamable-http", "8000", "/pdf")
-    assert run[0]["path"] == "/pdf"
-
-
-def test_sse_without_port_is_rejected(monkeypatch, run):
-    with pytest.raises(ValueError, match="sse transport requires a port number"):
-        invoke(monkeypatch, "sse")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("sse",),
+        ("sse", "8000"),
+        ("streamable-http", "8000"),
+        ("streamable-http", "8000", "/pdf"),
+    ],
+)
+def test_removed_network_transports_exit_without_starting_a_server(
+    monkeypatch, run, argv
+):
+    with pytest.raises(SystemExit) as exited:
+        invoke(monkeypatch, *argv)
+    message = str(exited.value.code)
+    assert f"The {argv[0]} transport was removed" in message
+    assert "without authentication" in message
     assert run == []
 
 
