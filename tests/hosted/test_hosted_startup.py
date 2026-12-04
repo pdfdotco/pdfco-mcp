@@ -4,6 +4,7 @@ import pytest
 from cryptography.fernet import Fernet
 
 import pdfco.mcp as entry
+import pdfco.mcp.hosted.request_log as request_log
 from pdfco.mcp.hosted.settings import HostedSettings
 
 ENV = {
@@ -57,6 +58,8 @@ def test_hosted_command_serves_on_the_given_port(monkeypatch):
 
     calls = []
     monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: calls.append(kwargs))
+    # Keep the process-wide logging configuration out of the other tests.
+    monkeypatch.setattr(request_log, "configure_logging", lambda: None)
     for name, value in ENV.items():
         monkeypatch.setenv(name, value)
     monkeypatch.delenv("X_API_KEY", raising=False)

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
@@ -9,6 +10,7 @@ from fastmcp.server.auth.oauth_proxy.models import UpstreamTokenSet
 from fastmcp.server.auth.oauth_proxy.upstream import AsyncOAuth2Client
 from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.transforms import GetToolNext, Transform, Visibility
+from fastmcp.server.transforms.tool_transform import ToolTransform
 from fastmcp.tools import Tool
 from fastmcp.tools.tool_transform import ArgTransformConfig, ToolTransformConfig
 from fastmcp.utilities.versions import VersionSpec
@@ -33,10 +35,15 @@ from pdfco.mcp.hosted.middleware import (
     log_token_error_response,
     mark_rate_limited,
 )
+from pdfco.mcp.hosted.request_log import RequestLogMiddleware, ToolCallLogMiddleware
 from pdfco.mcp.hosted.settings import HostedSettings
 from pdfco.mcp.hosted.store import MAX_ENTRY_SECONDS, Storage, build_storage
 from pdfco.mcp.hosted.verifier import UserinfoVerifier
 from pdfco.mcp.server import mcp as local_mcp
+from pdfco.mcp.tools.apis.job import (
+    HOSTED_MAX_TIMEOUT_SECONDS,
+    HOSTED_MIN_INTERVAL_SECONDS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -252,15 +259,46 @@ def build_hosted_server(
             # Fails startup when the table is missing or not readable, so a
             # bad deployment never serves a request.
             await storage.backend.setup()
+            reporter = None
+            if storage.counts_dcr_records:
+                from pdfco.mcp.hosted.dcr_metric import report_hourly, report_once
+
+                # The first count is part of startup, so every task reports
+                # at least once however briefly it runs; a failure only logs.
+                await report_once(storage.backend)
+                reporter = asyncio.create_task(report_hourly(storage.backend))
             try:
                 yield {}
             finally:
+                if reporter is not None:
+                    reporter.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await reporter
                 await storage.backend.close()
 
     hosted = FastMCP("pdfco", auth=auth, lifespan=lifespan)
     hosted.mount(local_mcp)
     hosted.add_transform(HideApiKey())
     hosted.add_transform(Visibility(False, names=HOSTED_EXCLUDED_TOOLS))
+    # The tool enforces these bounds in a hosted session; the schema shows them.
+    hosted.add_transform(
+        ToolTransform(
+            {
+                "wait_job_completion": ToolTransformConfig(
+                    arguments={
+                        "interval": ArgTransformConfig(
+                            default=HOSTED_MIN_INTERVAL_SECONDS
+                        ),
+                        "timeout": ArgTransformConfig(
+                            default=HOSTED_MAX_TIMEOUT_SECONDS
+                        ),
+                    }
+                )
+            }
+        )
+    )
+    # Added first, so it is outermost and also logs calls the activation refuses.
+    hosted.add_middleware(ToolCallLogMiddleware())
     hosted.add_middleware(ActivationMiddleware(activation))
     logger.info("Hosted server is %s", activation.describe())
 
@@ -275,11 +313,15 @@ def build_http_app(hosted: FastMCP):
     # Passed to http_app, the middleware sits inside the authentication
     # middleware, so it sees the 401 the /mcp route produces and the errors
     # the OAuth routes raise.
-    return hosted.http_app(
+    app = hosted.http_app(
         path=MCP_PATH,
         stateless_http=True,
         middleware=[Middleware(BackendUnavailableMiddleware)],
     )
+    # Added after the app is built, so it wraps everything else and logs every
+    # response, including those the authentication middleware produces.
+    app.add_middleware(RequestLogMiddleware)
+    return app
 
 
 def build_hosted_app(settings: HostedSettings):

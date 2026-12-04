@@ -20,10 +20,14 @@ def run_hosted(port: int):
     import uvicorn
 
     from pdfco.mcp.hosted.app import build_hosted_app
+    from pdfco.mcp.hosted.request_log import configure_logging
     from pdfco.mcp.hosted.settings import HostedSettings
 
+    configure_logging()
     app = build_hosted_app(HostedSettings.from_env())
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    # The access log prints query strings, which carry OAuth codes; the
+    # hosted request log replaces it.
+    uvicorn.run(app, host="0.0.0.0", port=port, access_log=False)
 
 
 def main():

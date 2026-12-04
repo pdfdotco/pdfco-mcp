@@ -131,6 +131,8 @@ class Storage:
 
     store: AsyncKeyValue
     backend: BaseStore
+    # Only a DynamoDB backend reports the DCR record metric (dcr_metric).
+    counts_dcr_records: bool = False
 
 
 def _clamped(store: AsyncKeyValue) -> AsyncKeyValue:
@@ -164,4 +166,4 @@ def build_storage(settings: HostedSettings) -> Storage:
         fernet=Fernet(settings.storage_encryption_key),
         raise_on_decryption_error=False,
     )
-    return Storage(store=_clamped(encrypted), backend=backend)
+    return Storage(store=_clamped(encrypted), backend=backend, counts_dcr_records=True)
