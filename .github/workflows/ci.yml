@@ -18,7 +18,7 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --frozen --extra hosted
 
       - name: Lint
         run: uv run ruff check .
@@ -43,4 +43,4 @@ jobs:
           version: 0.9.10
 
       - name: Test against the newest resolvable dependencies
-        run: uv run --isolated --no-project --with . --with pytest --with pytest-asyncio pytest -p no:cacheprovider
+        run: uv run --isolated --no-project --with '.[hosted]' --with 'moto[server]' --with pytest --with pytest-asyncio pytest -p no:cacheprovider

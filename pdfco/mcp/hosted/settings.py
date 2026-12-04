@@ -2,6 +2,8 @@ import os
 from dataclasses import dataclass
 from typing import Mapping
 
+from cryptography.fernet import Fernet
+
 _REQUIRED = {
     "base_url": "PDFCO_MCP_BASE_URL",
     "upstream_url": "PDFCO_MCP_UPSTREAM_URL",
@@ -9,6 +11,12 @@ _REQUIRED = {
     "upstream_client_secret": "PDFCO_MCP_UPSTREAM_CLIENT_SECRET",
     "jwt_signing_key": "PDFCO_MCP_JWT_SIGNING_KEY",
 }
+# Required unless PDFCO_MCP_STORE=memory.
+_STORE_REQUIRED = {
+    "dynamodb_table": "PDFCO_MCP_DYNAMODB_TABLE",
+    "storage_encryption_key": "PDFCO_MCP_STORAGE_ENCRYPTION_KEY",
+}
+MEMORY_STORE = "memory"
 
 
 @dataclass(frozen=True)
@@ -18,10 +26,17 @@ class HostedSettings:
     upstream_client_id: str
     upstream_client_secret: str
     jwt_signing_key: str
+    # None means the in-memory store, for local development only.
+    dynamodb_table: str | None = None
+    storage_encryption_key: str | None = None
 
     def __repr__(self) -> str:
         # Keep the secrets out of tracebacks and logs.
-        return f"HostedSettings(base_url={self.base_url!r}, upstream_url={self.upstream_url!r})"
+        return (
+            f"HostedSettings(base_url={self.base_url!r}, "
+            f"upstream_url={self.upstream_url!r}, "
+            f"dynamodb_table={self.dynamodb_table!r})"
+        )
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "HostedSettings":
@@ -31,12 +46,24 @@ class HostedSettings:
                 "X_API_KEY is set. Hosted mode resolves each user's key through "
                 "OAuth and must not run with a server-wide key."
             )
-        missing = [name for name in _REQUIRED.values() if not env.get(name)]
+        required = dict(_REQUIRED)
+        if env.get("PDFCO_MCP_STORE") != MEMORY_STORE:
+            required.update(_STORE_REQUIRED)
+        missing = [name for name in required.values() if not env.get(name)]
         if missing:
             raise RuntimeError(
                 "Hosted mode needs these environment variables: " + ", ".join(missing)
             )
-        values = {field: env[name] for field, name in _REQUIRED.items()}
+        values = {field: env[name] for field, name in required.items()}
         values["base_url"] = values["base_url"].rstrip("/")
         values["upstream_url"] = values["upstream_url"].rstrip("/")
+        key = values.get("storage_encryption_key")
+        if key is not None:
+            try:
+                Fernet(key)
+            except ValueError:
+                raise RuntimeError(
+                    "PDFCO_MCP_STORAGE_ENCRYPTION_KEY is not a Fernet key "
+                    "(32 url-safe base64-encoded bytes)."
+                ) from None
         return cls(**values)

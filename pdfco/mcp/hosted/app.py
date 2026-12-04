@@ -1,4 +1,7 @@
+import asyncio
+import logging
 from collections.abc import Sequence
+from contextlib import asynccontextmanager
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import OAuthProxy
@@ -10,8 +13,7 @@ from fastmcp.tools import Tool
 from fastmcp.tools.tool_transform import ArgTransformConfig, ToolTransformConfig
 from fastmcp.utilities.versions import VersionSpec
 from key_value.aio.protocols import AsyncKeyValue
-from key_value.aio.stores.memory import MemoryStore
-from mcp.server.auth.provider import RefreshToken
+from mcp.server.auth.provider import AuthorizationCode, RefreshToken
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from starlette.middleware import Middleware
 from starlette.requests import Request
@@ -19,6 +21,7 @@ from starlette.responses import JSONResponse
 
 from pdfco.mcp.hosted.limits import (
     MCP_REQUESTS_PER_MINUTE,
+    REGISTRATIONS_PER_MINUTE,
     TOKEN_REFRESHES_PER_MINUTE,
     FixedWindowCounter,
     RateLimited,
@@ -30,8 +33,11 @@ from pdfco.mcp.hosted.middleware import (
     mark_rate_limited,
 )
 from pdfco.mcp.hosted.settings import HostedSettings
+from pdfco.mcp.hosted.store import MAX_ENTRY_SECONDS, Storage, build_storage
 from pdfco.mcp.hosted.verifier import UserinfoVerifier
 from pdfco.mcp.server import mcp as local_mcp
+
+logger = logging.getLogger(__name__)
 
 MCP_PATH = "/mcp"
 
@@ -48,7 +54,15 @@ ALLOWED_CLIENT_REDIRECT_URIS = [
 ACCESS_TOKEN_SECONDS = 3600
 # Claude waits 10 s for a token response; the library's own default is 30 s.
 UPSTREAM_TIMEOUT_SECONDS = 5.0
-REFRESH_TOKEN_SECONDS = 90 * 24 * 3600
+REFRESH_TOKEN_SECONDS = MAX_ENTRY_SECONDS
+# A DCR record whose client completed a sign-in lives as long as a refresh
+# token, so a returning user never holds a valid refresh token for a client
+# the server has forgotten.
+USED_CLIENT_SECONDS = REFRESH_TOKEN_SECONDS
+# How long a token response may wait for that lifetime write. The tokens are
+# already issued by then, so a slow store must not hold them back past the
+# client's timeout (Claude waits 10 s for /token).
+KEEP_CLIENT_SECONDS = 2.0
 
 # Local-only tools. upload_file opens a path on the machine the server runs on,
 # which in hosted mode is the container.
@@ -85,17 +99,35 @@ _COUNTED = "pdfco_session_counted"
 
 
 class PdfcoOAuthProxy(OAuthProxy):
-    """OAuthProxy with per-session limits and a short upstream timeout.
+    """OAuthProxy with limits, DCR record lifetimes and a short upstream timeout.
 
     A slow upstream answers 503 before the client stops waiting. A session over
     its limit is refused before any call to the account service. Failed token
-    responses are logged with their status.
+    responses are logged with their status. A DCR record starts with the
+    store's 24-hour default and gets 90 days each time a sign-in or refresh
+    through it succeeds; reading it never extends it.
     """
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.mcp_limit = FixedWindowCounter(MCP_REQUESTS_PER_MINUTE)
         self.refresh_limit = FixedWindowCounter(TOKEN_REFRESHES_PER_MINUTE)
+        self.register_limit = FixedWindowCounter(REGISTRATIONS_PER_MINUTE)
+
+    async def register_client(self, client_info: OAuthClientInformationFull) -> None:
+        retry_after = self.register_limit.hit("all")
+        if retry_after is not None:
+            raise RateLimited(retry_after)
+        await super().register_client(client_info)
+
+    async def exchange_authorization_code(
+        self,
+        client: OAuthClientInformationFull,
+        authorization_code: AuthorizationCode,
+    ) -> OAuthToken:
+        token = await super().exchange_authorization_code(client, authorization_code)
+        await self._keep_client(client.client_id)
+        return token
 
     def _get_verification_token(
         self, upstream_token_set: UpstreamTokenSet
@@ -128,7 +160,38 @@ class PdfcoOAuthProxy(OAuthProxy):
             retry_after = self.refresh_limit.hit(session)
             if retry_after is not None:
                 raise RateLimited(retry_after)
-        return await super().exchange_refresh_token(client, refresh_token, scopes)
+        token = await super().exchange_refresh_token(client, refresh_token, scopes)
+        await self._keep_client(client.client_id)
+        return token
+
+    async def _keep_client(self, client_id: str | None) -> None:
+        """Give a stored DCR record 90 days from now.
+
+        Only a record that exists is written back: CIMD clients and the
+        synthesized upstream client are never stored, and must not be.
+        The tokens are already issued (and on refresh the old refresh token is
+        already gone), so a failed or slow write is logged, not raised, and
+        never holds the response longer than KEEP_CLIENT_SECONDS: the record
+        keeps its previous lifetime and the next refresh tries again.
+        """
+        if client_id is None:
+            return
+        try:
+            async with asyncio.timeout(KEEP_CLIENT_SECONDS):
+                stored = await self._client_store.get(key=client_id)
+                if stored is None or stored.cimd_document is not None:
+                    return
+                await self._client_store.put(
+                    key=client_id, value=stored, ttl=USED_CLIENT_SECONDS
+                )
+        except TimeoutError:
+            logger.warning(
+                "Gave up extending the lifetime of client %s after %s s",
+                client_id,
+                KEEP_CLIENT_SECONDS,
+            )
+        except Exception:
+            logger.exception("Could not extend the lifetime of client %s", client_id)
 
     async def _session_of(self, refresh_token: str) -> str | None:
         """The upstream_token_id behind a refresh token, as the library finds it."""
@@ -155,9 +218,7 @@ class PdfcoOAuthProxy(OAuthProxy):
         return client
 
 
-def build_auth(
-    settings: HostedSettings, client_storage: AsyncKeyValue | None = None
-) -> OAuthProxy:
+def build_auth(settings: HostedSettings, client_storage: AsyncKeyValue) -> OAuthProxy:
     upstream = settings.upstream_url
     return PdfcoOAuthProxy(
         upstream_authorization_endpoint=f"{upstream}/oauth/authorize",
@@ -167,8 +228,7 @@ def build_auth(
         token_verifier=UserinfoVerifier(upstream),
         base_url=settings.base_url,
         allowed_client_redirect_uris=ALLOWED_CLIENT_REDIRECT_URIS,
-        # In-memory until a persistent, encrypted store is wired in.
-        client_storage=client_storage or MemoryStore(),
+        client_storage=client_storage,
         jwt_signing_key=settings.jwt_signing_key,
         fastmcp_access_token_expiry_seconds=ACCESS_TOKEN_SECONDS,
         fallback_refresh_token_expiry_seconds=REFRESH_TOKEN_SECONDS,
@@ -178,8 +238,21 @@ def build_auth(
     )
 
 
-def build_hosted_server(auth: OAuthProxy) -> FastMCP:
-    hosted = FastMCP("pdfco", auth=auth)
+def build_hosted_server(auth: OAuthProxy, storage: Storage | None = None) -> FastMCP:
+    lifespan = None
+    if storage is not None:
+
+        @asynccontextmanager
+        async def lifespan(_server):
+            # Fails startup when the table is missing or not readable, so a
+            # bad deployment never serves a request.
+            await storage.backend.setup()
+            try:
+                yield {}
+            finally:
+                await storage.backend.close()
+
+    hosted = FastMCP("pdfco", auth=auth, lifespan=lifespan)
     hosted.mount(local_mcp)
     hosted.add_transform(HideApiKey())
     hosted.add_transform(Visibility(False, names=HOSTED_EXCLUDED_TOOLS))
@@ -202,7 +275,8 @@ def build_http_app(hosted: FastMCP):
     )
 
 
-def build_hosted_app(
-    settings: HostedSettings, client_storage: AsyncKeyValue | None = None
-):
-    return build_http_app(build_hosted_server(build_auth(settings, client_storage)))
+def build_hosted_app(settings: HostedSettings):
+    storage = build_storage(settings)
+    return build_http_app(
+        build_hosted_server(build_auth(settings, storage.store), storage)
+    )

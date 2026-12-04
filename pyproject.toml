@@ -27,6 +27,12 @@ dependencies = [
     "mcp[cli]>=1.6.0",
 ]
 
+[project.optional-dependencies]
+# Hosted mode (`pdfco-mcp hosted PORT`): the OAuth state store on DynamoDB.
+hosted = [
+    "py-key-value-aio[dynamodb]>=0.5.0",
+]
+
 [project.urls]
 Homepage = "https://pdf.co"
 Documentation = "https://developer.pdf.co"
@@ -45,6 +51,7 @@ packages = ["pdfco"]
 
 [dependency-groups]
 dev = [
+    "moto[server]>=5.0",
     "pre-commit>=4.2.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
