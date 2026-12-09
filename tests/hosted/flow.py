@@ -175,6 +175,7 @@ async def sign_in(
     assert authorize.status_code == 302, authorize.text
     consent_page = await http.get(authorize.headers["location"])
     assert consent_page.status_code == 200, consent_page.text
+    flow["consent_page"] = consent_page
     fields = dict(
         re.findall(r'name="(txn_id|csrf_token)"\s+value="([^"]+)"', consent_page.text)
     )

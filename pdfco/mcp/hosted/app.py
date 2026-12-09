@@ -1,8 +1,10 @@
 import asyncio
+import base64
 import contextlib
 import logging
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
+from importlib import resources
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import OAuthProxy
@@ -17,6 +19,7 @@ from fastmcp.utilities.versions import VersionSpec
 from key_value.aio.protocols import AsyncKeyValue
 from mcp.server.auth.provider import AuthorizationCode, RefreshToken
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
+from mcp.types import Icon
 from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -46,6 +49,29 @@ from pdfco.mcp.tools.apis.job import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Shown on the OAuth consent page and sent to clients as server info. The icons
+# are embedded as data URIs so the page never depends on another site's file;
+# the consent page's CSP allows `img-src https: data:`. The consent page shows
+# the first icon, the SVG; the PNG of the same symbol is for clients that do not
+# draw SVG.
+HOSTED_NAME = "PDF.co"
+HOSTED_WEBSITE = "https://pdf.co"
+
+
+def _asset_icon(name: str, mime_type: str, sizes: list[str]) -> Icon:
+    data = resources.files("pdfco.mcp.hosted").joinpath("assets", name).read_bytes()
+    return Icon(
+        src=f"data:{mime_type};base64,{base64.b64encode(data).decode()}",
+        mimeType=mime_type,
+        sizes=sizes,
+    )
+
+
+HOSTED_ICONS = [
+    _asset_icon("pdfco-symbol.svg", "image/svg+xml", ["any"]),
+    _asset_icon("pdfco-symbol.png", "image/png", ["174x256"]),
+]
 
 MCP_PATH = "/mcp"
 
@@ -276,7 +302,13 @@ def build_hosted_server(
                         await reporter
                 await storage.backend.close()
 
-    hosted = FastMCP("pdfco", auth=auth, lifespan=lifespan)
+    hosted = FastMCP(
+        HOSTED_NAME,
+        auth=auth,
+        lifespan=lifespan,
+        icons=HOSTED_ICONS,
+        website_url=HOSTED_WEBSITE,
+    )
     hosted.mount(local_mcp)
     hosted.add_transform(HideApiKey())
     hosted.add_transform(Visibility(False, names=HOSTED_EXCLUDED_TOOLS))
