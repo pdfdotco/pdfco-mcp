@@ -6,7 +6,7 @@ import sys
 from typing import AsyncGenerator
 import importlib.metadata
 
-__BASE_URL = "https://api.pdf.co"
+DEFAULT_API_URL = "https://api.pdf.co"
 X_API_KEY = os.getenv("X_API_KEY")
 
 __version__ = importlib.metadata.version("pdfco-mcp")
@@ -35,6 +35,15 @@ def _hosted_api_key() -> str | None:
             "Disconnect and reconnect the PDF.co connector."
         )
     return key
+
+
+def api_url() -> str:
+    """The PDF.co API base URL: `PDFCO_MCP_API_URL`, or api.pdf.co when unset.
+
+    Hosted mode refuses to start without the variable (hosted/settings.py), so a
+    Stage server cannot fall back to the production API.
+    """
+    return (os.getenv("PDFCO_MCP_API_URL") or DEFAULT_API_URL).rstrip("/")
 
 
 @asynccontextmanager
@@ -77,7 +86,7 @@ async def PDFCoClient(api_key: str | None = None) -> AsyncGenerator[AsyncClient,
         """)
 
     client = AsyncClient(
-        base_url=__BASE_URL,
+        base_url=api_url(),
         headers={
             "x-api-key": x_api_key,
             "User-Agent": user_agent,

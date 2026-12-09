@@ -251,3 +251,13 @@ async def test_rejected_key_tells_a_hosted_user_to_reconnect(serve, oauth, api):
     assert "reconnect the PDF.co connector" in response.tips
     assert "X_API_KEY" not in response.tips
     assert "api_key" not in response.tips
+
+
+async def test_hosted_user_calls_the_configured_api(serve, oauth, api, monkeypatch):
+    monkeypatch.setenv("PDFCO_MCP_API_URL", "https://api.stage.test")
+    async with serve() as http:
+        jwt = await sign_in(http, oauth.add_user("alice", "101", "key-alice"))
+        async with mcp_client(http, jwt) as client:
+            await client.call_tool("pdf_info_reader", {"url": "https://f/a.pdf"})
+    assert api.last.url.host == "api.stage.test"
+    assert api.last.headers["x-api-key"] == "key-alice"

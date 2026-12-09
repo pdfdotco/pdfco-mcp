@@ -7,6 +7,7 @@ from cryptography.fernet import Fernet
 _REQUIRED = {
     "base_url": "PDFCO_MCP_BASE_URL",
     "upstream_url": "PDFCO_MCP_UPSTREAM_URL",
+    "api_url": "PDFCO_MCP_API_URL",
     "upstream_client_id": "PDFCO_MCP_UPSTREAM_CLIENT_ID",
     "upstream_client_secret": "PDFCO_MCP_UPSTREAM_CLIENT_SECRET",
     "jwt_signing_key": "PDFCO_MCP_JWT_SIGNING_KEY",
@@ -23,6 +24,9 @@ MEMORY_STORE = "memory"
 class HostedSettings:
     base_url: str
     upstream_url: str
+    # The PDF.co API the tools call. Required so that a Stage server never
+    # falls back to api.pdf.co; services/client.py reads the same variable.
+    api_url: str
     upstream_client_id: str
     upstream_client_secret: str
     jwt_signing_key: str
@@ -37,6 +41,7 @@ class HostedSettings:
         return (
             f"HostedSettings(base_url={self.base_url!r}, "
             f"upstream_url={self.upstream_url!r}, "
+            f"api_url={self.api_url!r}, "
             f"dynamodb_table={self.dynamodb_table!r})"
         )
 
@@ -59,6 +64,7 @@ class HostedSettings:
         values = {field: env[name] for field, name in required.items()}
         values["base_url"] = values["base_url"].rstrip("/")
         values["upstream_url"] = values["upstream_url"].rstrip("/")
+        values["api_url"] = values["api_url"].rstrip("/")
         key = values.get("storage_encryption_key")
         if key is not None:
             try:
