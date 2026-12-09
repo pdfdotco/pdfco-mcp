@@ -10,6 +10,7 @@ from pdfco.mcp.hosted.settings import HostedSettings
 ENV = {
     "PDFCO_MCP_BASE_URL": "https://mcp.test/",
     "PDFCO_MCP_UPSTREAM_URL": "https://oauth.test",
+    "PDFCO_MCP_API_URL": "https://api.test/",
     "PDFCO_MCP_UPSTREAM_CLIENT_ID": "id",
     "PDFCO_MCP_UPSTREAM_CLIENT_SECRET": "secret",
     "PDFCO_MCP_JWT_SIGNING_KEY": "signing",
@@ -22,6 +23,7 @@ STORE_VARS = ("PDFCO_MCP_DYNAMODB_TABLE", "PDFCO_MCP_STORAGE_ENCRYPTION_KEY")
 def test_settings_read_from_environment():
     settings = HostedSettings.from_env(ENV)
     assert settings.base_url == "https://mcp.test"
+    assert settings.api_url == "https://api.test"
     assert "secret" not in repr(settings) and "signing" not in repr(settings)
     assert settings.dynamodb_table == "mcp-state"
     assert ENV["PDFCO_MCP_STORAGE_ENCRYPTION_KEY"] not in repr(settings)

@@ -89,6 +89,8 @@ Any other client that runs local MCP servers over STDIO uses the same three valu
 
 Desktop apps often do not see your terminal's `PATH`; if the server fails to start, use the full path to `uvx` as the command. `uvx` keeps the version it first resolved, so run `uvx pdfco-mcp@latest` once to pick up a new release.
 
+`PDFCO_MCP_API_URL` sets the PDF.co API the tools call; it defaults to `https://api.pdf.co`, so most users never set it.
+
 ## 🔧 Available Tools
 
 ### PDF Conversion Tools

@@ -39,6 +39,7 @@ MCP_HEADERS = {"Accept": "application/json, text/event-stream"}
 SETTINGS = HostedSettings(
     base_url=BASE_URL,
     upstream_url=UPSTREAM_URL,
+    api_url="https://api.pdf.co",
     upstream_client_id="upstream-client",
     upstream_client_secret="upstream-secret",
     jwt_signing_key="test-signing-key",

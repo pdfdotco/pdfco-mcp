@@ -326,6 +326,7 @@ def build_http_app(hosted: FastMCP):
 
 def build_hosted_app(settings: HostedSettings):
     storage = build_storage(settings)
+    logger.info("PDF.co API: %s", settings.api_url)
     activation = Activation.parse(settings.allowed_users)
     return build_http_app(
         build_hosted_server(build_auth(settings, storage.store), storage, activation)
