@@ -1,12 +1,18 @@
 from contextlib import asynccontextmanager
 from fastmcp.server.dependencies import get_access_token
-from httpx import AsyncClient
+from httpx import AsyncClient, Timeout
 import os
 import sys
 from typing import AsyncGenerator
 import importlib.metadata
 
 DEFAULT_API_URL = "https://api.pdf.co"
+# Longer than the PDF.co gateway takes to answer a synchronous call: it cuts the
+# backend call at 35 seconds and answers 408, its own write limit is 75 seconds
+# and the load balancer's idle timeout 80. With 90 seconds the gateway always
+# answers first, instead of this client giving up on a request the backend is
+# still running. httpx's default of 5 seconds cut ordinary conversions short.
+API_TIMEOUT = Timeout(90.0, connect=10.0)
 X_API_KEY = os.getenv("X_API_KEY")
 
 __version__ = importlib.metadata.version("pdfco-mcp")
@@ -87,6 +93,7 @@ async def PDFCoClient(api_key: str | None = None) -> AsyncGenerator[AsyncClient,
 
     client = AsyncClient(
         base_url=api_url(),
+        timeout=API_TIMEOUT,
         headers={
             "x-api-key": x_api_key,
             "User-Agent": user_agent,
