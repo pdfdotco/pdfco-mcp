@@ -1,14 +1,14 @@
-from pdfco.mcp.server import mcp, READ_ONLY, ADDITIVE_WRITE
+from pdfco.mcp.server import mcp, tool, READ_ONLY, ADDITIVE_WRITE
 from pdfco.mcp.services.pdf import parse_invoice, extract_pdf_attachments
 from pdfco.mcp.models import BaseResponse, ConversionParams
 
 from pydantic import Field
 
 
-@mcp.tool(title="AI invoice parser", annotations=ADDITIVE_WRITE)
+@tool(title="AI invoice parser", hints=ADDITIVE_WRITE)
 async def ai_invoice_parser(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     api_key: str = Field(
         description="PDF.co API key. If not provided, will use X_API_KEY environment variable. (Optional)",
@@ -27,7 +27,7 @@ async def ai_invoice_parser(
     return await parse_invoice(params, api_key=api_key)
 
 
-@mcp.tool(title="Extract PDF attachments", annotations=ADDITIVE_WRITE)
+@tool(title="Extract PDF attachments", hints=ADDITIVE_WRITE)
 async def extract_attachments(
     url: str = Field(description="URL to the source PDF file."),
     httpusername: str = Field(

@@ -1,14 +1,14 @@
-from pdfco.mcp.server import mcp, READ_ONLY, ADDITIVE_WRITE
+from pdfco.mcp.server import mcp, tool, READ_ONLY, ADDITIVE_WRITE
 from pdfco.mcp.services.pdf import get_pdf_form_fields_info, fill_pdf_form_fields
 from pdfco.mcp.models import BaseResponse, ConversionParams
 
 from pydantic import Field
 
 
-@mcp.tool(title="Read PDF form fields", annotations=READ_ONLY)
+@tool(title="Read PDF form fields", hints=READ_ONLY)
 async def read_pdf_forms_info(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -48,10 +48,10 @@ async def read_pdf_forms_info(
     return await get_pdf_form_fields_info(params, api_key=api_key)
 
 
-@mcp.tool(name="fill_forms", title="Fill PDF forms", annotations=ADDITIVE_WRITE)
+@tool(name="fill_forms", title="Fill PDF forms", hints=ADDITIVE_WRITE)
 async def fill_pdf_forms(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     fields: list = Field(
         description="List of fields to fill. Each field is a dict with 'fieldName', 'pages', and 'text' properties."
@@ -108,14 +108,14 @@ async def fill_pdf_forms(
     return await fill_pdf_form_fields(params, fields=fields, api_key=api_key)
 
 
-@mcp.tool(
+@tool(
     name="create_fillable_forms",
     title="Create fillable PDF forms",
-    annotations=ADDITIVE_WRITE,
+    hints=ADDITIVE_WRITE,
 )
 async def create_fillable_forms(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     annotations: list = Field(
         description="List of form annotations to create. Each annotation can be a textfield or checkbox with properties like 'x', 'y', 'size', 'pages', 'type', and 'id'."

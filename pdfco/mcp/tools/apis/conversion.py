@@ -1,4 +1,4 @@
-from pdfco.mcp.server import mcp, READ_ONLY, ADDITIVE_WRITE
+from pdfco.mcp.server import mcp, tool, READ_ONLY, ADDITIVE_WRITE
 from pdfco.mcp.services.pdf import convert_to, convert_from, submit_background_job
 from pdfco.mcp.models import BaseResponse, ConversionParams
 
@@ -7,10 +7,10 @@ from typing import Literal
 from pydantic import Field
 
 
-@mcp.tool(title="PDF to JSON", annotations=ADDITIVE_WRITE)
+@tool(title="PDF to JSON", hints=ADDITIVE_WRITE)
 async def pdf_to_json(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -84,10 +84,10 @@ async def pdf_to_json(
     )
 
 
-@mcp.tool(title="PDF to CSV", annotations=ADDITIVE_WRITE)
+@tool(title="PDF to CSV", hints=ADDITIVE_WRITE)
 async def pdf_to_csv(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -161,10 +161,10 @@ async def pdf_to_csv(
     )
 
 
-@mcp.tool(title="PDF to text", annotations=ADDITIVE_WRITE)
+@tool(title="PDF to text", hints=ADDITIVE_WRITE)
 async def pdf_to_text(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -238,10 +238,10 @@ async def pdf_to_text(
     )
 
 
-@mcp.tool(title="PDF to XLS", annotations=ADDITIVE_WRITE)
+@tool(title="PDF to XLS", hints=ADDITIVE_WRITE)
 async def pdf_to_xls(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -315,10 +315,10 @@ async def pdf_to_xls(
     )
 
 
-@mcp.tool(title="PDF to XLSX", annotations=ADDITIVE_WRITE)
+@tool(title="PDF to XLSX", hints=ADDITIVE_WRITE)
 async def pdf_to_xlsx(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -392,10 +392,10 @@ async def pdf_to_xlsx(
     )
 
 
-@mcp.tool(title="PDF to XML", annotations=ADDITIVE_WRITE)
+@tool(title="PDF to XML", hints=ADDITIVE_WRITE)
 async def pdf_to_xml(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -469,10 +469,10 @@ async def pdf_to_xml(
     )
 
 
-@mcp.tool(title="PDF to HTML", annotations=ADDITIVE_WRITE)
+@tool(title="PDF to HTML", hints=ADDITIVE_WRITE)
 async def pdf_to_html(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -546,10 +546,10 @@ async def pdf_to_html(
     )
 
 
-@mcp.tool(title="PDF to image", annotations=ADDITIVE_WRITE)
+@tool(title="PDF to image", hints=ADDITIVE_WRITE)
 async def pdf_to_image(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -632,10 +632,10 @@ async def pdf_to_image(
     )
 
 
-@mcp.tool(title="Document to PDF", annotations=ADDITIVE_WRITE)
+@tool(title="Document to PDF", hints=ADDITIVE_WRITE)
 async def document_to_pdf(
     url: str = Field(
-        description="URL to the source file (DOC, DOCX, RTF, TXT, XPS). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (DOC, DOCX, RTF, TXT, XPS). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     autosize: bool = Field(
         description="Controls automatic page sizing. If true, page dimensions adjust to content. If false, uses worksheet’s page setup. (Optional)",
@@ -690,10 +690,10 @@ async def document_to_pdf(
     )
 
 
-@mcp.tool(title="CSV to PDF", annotations=ADDITIVE_WRITE)
+@tool(title="CSV to PDF", hints=ADDITIVE_WRITE)
 async def csv_to_pdf(
     url: str = Field(
-        description="URL to the source file (CSV, XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (CSV, XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     autosize: bool = Field(
         description="Controls automatic page sizing. If true, page dimensions adjust to content. If false, uses worksheet’s page setup. (Optional)",
@@ -748,10 +748,10 @@ async def csv_to_pdf(
     )
 
 
-@mcp.tool(title="Image to PDF", annotations=ADDITIVE_WRITE)
+@tool(title="Image to PDF", hints=ADDITIVE_WRITE)
 async def image_to_pdf(
     url: str = Field(
-        description="URL to the source file (JPG, PNG, TIFF). Multiple files are supported (by providing a comma-separated list of URLs). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (JPG, PNG, TIFF). Multiple files are supported (by providing a comma-separated list of URLs). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -802,7 +802,7 @@ async def image_to_pdf(
     )
 
 
-@mcp.tool(title="Web page to PDF", annotations=ADDITIVE_WRITE)
+@tool(title="Web page to PDF", hints=ADDITIVE_WRITE)
 async def webpage_to_pdf(
     url: str = Field(description="URL to the source file (external webpage URL)."),
     margins: str = Field(
@@ -899,7 +899,7 @@ async def webpage_to_pdf(
     )
 
 
-@mcp.tool(title="HTML to PDF", annotations=ADDITIVE_WRITE)
+@tool(title="HTML to PDF", hints=ADDITIVE_WRITE)
 async def html_to_pdf(
     html: str = Field(
         description="Input HTML code to be converted. To convert the link to a PDF use the /pdf/convert/from/url endpoint instead. If it is a local file, just pass the file content as a string."
@@ -998,10 +998,10 @@ async def html_to_pdf(
     )
 
 
-@mcp.tool(title="Email to PDF", annotations=ADDITIVE_WRITE)
+@tool(title="Email to PDF", hints=ADDITIVE_WRITE)
 async def email_to_pdf(
     url: str = Field(
-        description="URL to the source file (MSG, EML). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (MSG, EML). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     embedAttachments: bool = Field(
         description="Set to true to automatically embeds all attachments from original input email MSG or EML files into the final output PDF. Set it to false if you don’t want to embed attachments so it will convert only the body of the input email. True by default.",
@@ -1057,10 +1057,10 @@ async def email_to_pdf(
     )
 
 
-@mcp.tool(title="Excel to CSV", annotations=ADDITIVE_WRITE)
+@tool(title="Excel to CSV", hints=ADDITIVE_WRITE)
 async def excel_to_csv(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1110,10 +1110,10 @@ async def excel_to_csv(
     )
 
 
-@mcp.tool(title="Excel to JSON", annotations=ADDITIVE_WRITE)
+@tool(title="Excel to JSON", hints=ADDITIVE_WRITE)
 async def excel_to_json(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1163,10 +1163,10 @@ async def excel_to_json(
     )
 
 
-@mcp.tool(title="Excel to HTML", annotations=ADDITIVE_WRITE)
+@tool(title="Excel to HTML", hints=ADDITIVE_WRITE)
 async def excel_to_html(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1216,10 +1216,10 @@ async def excel_to_html(
     )
 
 
-@mcp.tool(title="Excel to text", annotations=ADDITIVE_WRITE)
+@tool(title="Excel to text", hints=ADDITIVE_WRITE)
 async def excel_to_txt(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1269,10 +1269,10 @@ async def excel_to_txt(
     )
 
 
-@mcp.tool(title="Excel to XML", annotations=ADDITIVE_WRITE)
+@tool(title="Excel to XML", hints=ADDITIVE_WRITE)
 async def excel_to_xml(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1322,10 +1322,10 @@ async def excel_to_xml(
     )
 
 
-@mcp.tool(title="Excel to PDF", annotations=ADDITIVE_WRITE)
+@tool(title="Excel to PDF", hints=ADDITIVE_WRITE)
 async def excel_to_pdf(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1380,10 +1380,10 @@ def _with_result_tip(response: BaseResponse, tip: str) -> BaseResponse:
     return response
 
 
-@mcp.tool(title="PDF to PDF/A", annotations=ADDITIVE_WRITE)
+@tool(title="PDF to PDF/A", hints=ADDITIVE_WRITE)
 async def pdf_to_pdfa(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     name: str = Field(
         description="File name for the converted PDF. The validation report is named after it. (Optional)",
@@ -1415,10 +1415,10 @@ async def pdf_to_pdfa(
     )
 
 
-@mcp.tool(title="PDF to e-invoice", annotations=ADDITIVE_WRITE)
+@tool(title="PDF to e-invoice", hints=ADDITIVE_WRITE)
 async def pdf_to_e_invoice(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     xml_url: str = Field(
         description="URL to the invoice XML (CrossIndustryInvoice) to embed. Use a public or temporary presigned URL; the HTTP auth inputs do not apply to it. The XML decides the conformance level (MINIMUM, BASIC WL, BASIC, EN16931 or EXTENDED)."
@@ -1471,7 +1471,7 @@ async def pdf_to_e_invoice(
     )
 
 
-@mcp.tool(title="Markdown to PDF", annotations=ADDITIVE_WRITE)
+@tool(title="Markdown to PDF", hints=ADDITIVE_WRITE)
 async def markdown_to_pdf(
     markdown: str = Field(
         description="Markdown text to convert (UTF-8, up to 4 MiB). Provide either this or 'url', not both. Use absolute URLs for images; relative paths cannot be resolved from inline text.",

@@ -1,14 +1,14 @@
-from pdfco.mcp.server import mcp, READ_ONLY, ADDITIVE_WRITE
+from pdfco.mcp.server import mcp, tool, READ_ONLY, ADDITIVE_WRITE
 from pdfco.mcp.services.pdf import make_pdf_searchable, make_pdf_unsearchable
 from pdfco.mcp.models import BaseResponse, ConversionParams
 
 from pydantic import Field
 
 
-@mcp.tool(title="Make PDF searchable", annotations=ADDITIVE_WRITE)
+@tool(title="Make PDF searchable", hints=ADDITIVE_WRITE)
 async def pdf_make_searchable(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -65,10 +65,10 @@ async def pdf_make_searchable(
     return await make_pdf_searchable(params, api_key=api_key)
 
 
-@mcp.tool(title="Make PDF unsearchable", annotations=ADDITIVE_WRITE)
+@tool(title="Make PDF unsearchable", hints=ADDITIVE_WRITE)
 async def pdf_make_unsearchable(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
