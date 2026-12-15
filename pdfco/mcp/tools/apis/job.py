@@ -1,6 +1,6 @@
 import asyncio
 import time
-from pdfco.mcp.server import mcp, READ_ONLY_CLOSED
+from pdfco.mcp.server import mcp, tool, READ_ONLY_CLOSED
 from pdfco.mcp.services.client import PDFCoClient, in_hosted_session
 from pdfco.mcp.models import BaseResponse
 
@@ -47,7 +47,7 @@ async def _get_job_status(job_id: str, api_key: str = "") -> BaseResponse:
         )
 
 
-@mcp.tool(title="Check job status", annotations=READ_ONLY_CLOSED)
+@tool(title="Check job status", hints=READ_ONLY_CLOSED)
 async def get_job_check(
     job_id: str = Field(description="The ID of the job to get the status of"),
     api_key: str = Field(
@@ -67,7 +67,7 @@ async def get_job_check(
     return await _get_job_status(job_id, api_key)
 
 
-@mcp.tool(title="Wait for job completion", annotations=READ_ONLY_CLOSED)
+@tool(title="Wait for job completion", hints=READ_ONLY_CLOSED)
 async def wait_job_completion(
     job_id: str = Field(description="The ID of the job to get the status of"),
     interval: int = Field(

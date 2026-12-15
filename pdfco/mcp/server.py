@@ -27,3 +27,12 @@ ADDITIVE_WRITE_CLOSED = {
     "destructiveHint": False,
     "openWorldHint": False,
 }
+
+
+def tool(*, title: str, hints: dict, **kwargs):
+    """Register a tool with its display name in both places MCP clients read it.
+
+    The 2025-06 spec moved the display name to the tool's top-level ``title``;
+    older clients and the Claude directory still read ``annotations.title``.
+    """
+    return mcp.tool(title=title, annotations={**hints, "title": title}, **kwargs)
