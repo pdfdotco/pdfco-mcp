@@ -8,7 +8,7 @@ from pydantic import Field
 @tool(title="AI invoice parser", hints=ADDITIVE_WRITE)
 async def ai_invoice_parser(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     api_key: str = Field(
         description="PDF.co API key. If not provided, will use X_API_KEY environment variable. (Optional)",

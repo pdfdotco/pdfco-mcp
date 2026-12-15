@@ -8,7 +8,7 @@ from pydantic import Field
 @tool(title="Add PDF password", hints=ADDITIVE_WRITE)
 async def pdf_add_password(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     owner_password: str = Field(
         description="The main owner password that is used for document encryption and for setting/removing restrictions."
@@ -132,7 +132,7 @@ async def pdf_add_password(
 @tool(title="Remove PDF password", hints=ADDITIVE_WRITE)
 async def pdf_remove_password(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",

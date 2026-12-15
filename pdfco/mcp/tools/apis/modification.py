@@ -8,7 +8,7 @@ from pydantic import Field
 @tool(title="Merge PDFs", hints=ADDITIVE_WRITE)
 async def pdf_merge(
     url: str = Field(
-        description="URLs to the source files as a comma-separated list. Supports PDF, DOC, DOCX, RTF, TXT, XLS, XLSX, CSV, images, and more. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URLs to the source files as a comma-separated list. Supports PDF, DOC, DOCX, RTF, TXT, XLS, XLSX, CSV, images, and more. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -54,7 +54,7 @@ async def pdf_merge(
 @tool(title="Split PDF", hints=ADDITIVE_WRITE)
 async def pdf_split(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     pages: str = Field(
         description="Comma-separated indices of pages (or page ranges) that you want to use. The first-page index is 1. For example: '1,3,5-7' or '1-2,4-'. Use '*' to split every page into separate files."

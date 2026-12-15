@@ -9,7 +9,7 @@ from typing import List, Any
 @tool(title="Add annotations, images and fields", hints=ADDITIVE_WRITE)
 async def pdf_add_annotations_images_fields(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",

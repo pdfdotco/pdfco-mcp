@@ -8,7 +8,7 @@ from pydantic import Field
 @tool(title="Make PDF searchable", hints=ADDITIVE_WRITE)
 async def pdf_make_searchable(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -68,7 +68,7 @@ async def pdf_make_searchable(
 @tool(title="Make PDF unsearchable", hints=ADDITIVE_WRITE)
 async def pdf_make_unsearchable(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",

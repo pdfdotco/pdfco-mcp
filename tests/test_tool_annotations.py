@@ -57,3 +57,12 @@ async def test_only_tools_that_stay_in_the_account_are_closed_world():
 async def test_the_display_name_is_also_an_annotation():
     for tool in await list_tools():
         assert tool.annotations.title == tool.title, tool.name
+
+
+async def test_no_description_points_to_upload_file():
+    # upload_file is not offered on the hosted server, so no other tool may
+    # tell the model to use it.
+    for tool in await list_tools():
+        if tool.name == "upload_file":
+            continue
+        assert "upload_file" not in str(tool.model_dump()), tool.name

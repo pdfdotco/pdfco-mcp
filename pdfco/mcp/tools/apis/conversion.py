@@ -10,7 +10,7 @@ from pydantic import Field
 @tool(title="PDF to JSON", hints=ADDITIVE_WRITE)
 async def pdf_to_json(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -87,7 +87,7 @@ async def pdf_to_json(
 @tool(title="PDF to CSV", hints=ADDITIVE_WRITE)
 async def pdf_to_csv(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -164,7 +164,7 @@ async def pdf_to_csv(
 @tool(title="PDF to text", hints=ADDITIVE_WRITE)
 async def pdf_to_text(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -241,7 +241,7 @@ async def pdf_to_text(
 @tool(title="PDF to XLS", hints=ADDITIVE_WRITE)
 async def pdf_to_xls(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -318,7 +318,7 @@ async def pdf_to_xls(
 @tool(title="PDF to XLSX", hints=ADDITIVE_WRITE)
 async def pdf_to_xlsx(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -395,7 +395,7 @@ async def pdf_to_xlsx(
 @tool(title="PDF to XML", hints=ADDITIVE_WRITE)
 async def pdf_to_xml(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -472,7 +472,7 @@ async def pdf_to_xml(
 @tool(title="PDF to HTML", hints=ADDITIVE_WRITE)
 async def pdf_to_html(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -549,7 +549,7 @@ async def pdf_to_html(
 @tool(title="PDF to image", hints=ADDITIVE_WRITE)
 async def pdf_to_image(
     url: str = Field(
-        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -635,7 +635,7 @@ async def pdf_to_image(
 @tool(title="Document to PDF", hints=ADDITIVE_WRITE)
 async def document_to_pdf(
     url: str = Field(
-        description="URL to the source file (DOC, DOCX, RTF, TXT, XPS). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (DOC, DOCX, RTF, TXT, XPS). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     autosize: bool = Field(
         description="Controls automatic page sizing. If true, page dimensions adjust to content. If false, uses worksheet’s page setup. (Optional)",
@@ -693,7 +693,7 @@ async def document_to_pdf(
 @tool(title="CSV to PDF", hints=ADDITIVE_WRITE)
 async def csv_to_pdf(
     url: str = Field(
-        description="URL to the source file (CSV, XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (CSV, XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     autosize: bool = Field(
         description="Controls automatic page sizing. If true, page dimensions adjust to content. If false, uses worksheet’s page setup. (Optional)",
@@ -751,7 +751,7 @@ async def csv_to_pdf(
 @tool(title="Image to PDF", hints=ADDITIVE_WRITE)
 async def image_to_pdf(
     url: str = Field(
-        description="URL to the source file (JPG, PNG, TIFF). Multiple files are supported (by providing a comma-separated list of URLs). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (JPG, PNG, TIFF). Multiple files are supported (by providing a comma-separated list of URLs). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1001,7 +1001,7 @@ async def html_to_pdf(
 @tool(title="Email to PDF", hints=ADDITIVE_WRITE)
 async def email_to_pdf(
     url: str = Field(
-        description="URL to the source file (MSG, EML). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (MSG, EML). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     embedAttachments: bool = Field(
         description="Set to true to automatically embeds all attachments from original input email MSG or EML files into the final output PDF. Set it to false if you don’t want to embed attachments so it will convert only the body of the input email. True by default.",
@@ -1060,7 +1060,7 @@ async def email_to_pdf(
 @tool(title="Excel to CSV", hints=ADDITIVE_WRITE)
 async def excel_to_csv(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1113,7 +1113,7 @@ async def excel_to_csv(
 @tool(title="Excel to JSON", hints=ADDITIVE_WRITE)
 async def excel_to_json(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1166,7 +1166,7 @@ async def excel_to_json(
 @tool(title="Excel to HTML", hints=ADDITIVE_WRITE)
 async def excel_to_html(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1219,7 +1219,7 @@ async def excel_to_html(
 @tool(title="Excel to text", hints=ADDITIVE_WRITE)
 async def excel_to_txt(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1272,7 +1272,7 @@ async def excel_to_txt(
 @tool(title="Excel to XML", hints=ADDITIVE_WRITE)
 async def excel_to_xml(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1325,7 +1325,7 @@ async def excel_to_xml(
 @tool(title="Excel to PDF", hints=ADDITIVE_WRITE)
 async def excel_to_pdf(
     url: str = Field(
-        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source file (XLS, XLSX). Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
@@ -1383,7 +1383,7 @@ def _with_result_tip(response: BaseResponse, tip: str) -> BaseResponse:
 @tool(title="PDF to PDF/A", hints=ADDITIVE_WRITE)
 async def pdf_to_pdfa(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     name: str = Field(
         description="File name for the converted PDF. The validation report is named after it. (Optional)",
@@ -1418,7 +1418,7 @@ async def pdf_to_pdfa(
 @tool(title="PDF to e-invoice", hints=ADDITIVE_WRITE)
 async def pdf_to_e_invoice(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     xml_url: str = Field(
         description="URL to the invoice XML (CrossIndustryInvoice) to embed. Use a public or temporary presigned URL; the HTTP auth inputs do not apply to it. The XML decides the conformance level (MINIMUM, BASIC WL, BASIC, EN16931 or EXTENDED)."

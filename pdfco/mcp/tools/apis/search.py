@@ -8,7 +8,7 @@ from pydantic import Field
 @tool(name="find_text", title="Find text in PDF", hints=READ_ONLY)
 async def find_text(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     searchString: str = Field(
         description="Text to search. Can support regular expressions if regexSearch is set to True."
@@ -71,7 +71,7 @@ async def find_text(
 @tool(name="find_table", title="Find tables in PDF", hints=ADDITIVE_WRITE)
 async def find_table(
     url: str = Field(
-        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage. Use 'upload_file' tool to upload local files."
+        description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     httpusername: str = Field(
         description="HTTP auth user name if required to access source url. (Optional)",
