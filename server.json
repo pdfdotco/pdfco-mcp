@@ -29,5 +29,11 @@
         }
       ]
     }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.pdf.co/mcp"
+    }
   ]
 }
