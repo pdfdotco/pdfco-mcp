@@ -35,6 +35,10 @@ class HostedSettings:
     storage_encryption_key: str | None = None
     # PDFCO_MCP_ALLOWED_USERS as given; parsed by activation.Activation.
     allowed_users: str | None = None
+    # The token OpenAI's plugin portal asks to find at
+    # /.well-known/openai-apps-challenge when it verifies the domain. Not a
+    # secret: it is served to anyone who asks.
+    openai_apps_challenge: str | None = None
 
     def __repr__(self) -> str:
         # Keep the secrets out of tracebacks and logs.
@@ -75,4 +79,7 @@ class HostedSettings:
                     "(32 url-safe base64-encoded bytes)."
                 ) from None
         values["allowed_users"] = env.get("PDFCO_MCP_ALLOWED_USERS")
+        values["openai_apps_challenge"] = (
+            env.get("PDFCO_MCP_OPENAI_APPS_CHALLENGE", "").strip() or None
+        )
         return cls(**values)

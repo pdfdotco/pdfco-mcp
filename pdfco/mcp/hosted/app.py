@@ -22,7 +22,7 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from mcp.types import Icon
 from starlette.middleware import Middleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 
 from pdfco.mcp.hosted.activation import Activation, ActivationMiddleware
 from pdfco.mcp.hosted.limits import (
@@ -77,6 +77,8 @@ MCP_PATH = "/mcp"
 
 # Where an authorization code may be delivered. Claude's hosted
 # apps, ChatGPT's two callback forms, and loopback for desktop clients.
+OPENAI_APPS_CHALLENGE_PATH = "/.well-known/openai-apps-challenge"
+
 ALLOWED_CLIENT_REDIRECT_URIS = [
     "https://claude.ai/api/mcp/auth_callback",
     "https://chatgpt.com/connector_platform_oauth_redirect",
@@ -276,6 +278,7 @@ def build_hosted_server(
     auth: OAuthProxy,
     storage: Storage | None = None,
     activation: Activation = Activation(),
+    openai_apps_challenge: str | None = None,
 ) -> FastMCP:
     lifespan = None
     if storage is not None:
@@ -338,6 +341,15 @@ def build_hosted_server(
     async def healthz(_: Request) -> JSONResponse:
         return JSONResponse({"status": "ok"})
 
+    if openai_apps_challenge:
+        # OpenAI's plugin portal verifies the domain by fetching this path and
+        # expects the token alone, as plain text.
+        @hosted.custom_route(
+            OPENAI_APPS_CHALLENGE_PATH, methods=["GET"], include_in_schema=False
+        )
+        async def openai_apps_challenge_token(_: Request) -> PlainTextResponse:
+            return PlainTextResponse(openai_apps_challenge)
+
     return hosted
 
 
@@ -361,5 +373,10 @@ def build_hosted_app(settings: HostedSettings):
     logger.info("PDF.co API: %s", settings.api_url)
     activation = Activation.parse(settings.allowed_users)
     return build_http_app(
-        build_hosted_server(build_auth(settings, storage.store), storage, activation)
+        build_hosted_server(
+            build_auth(settings, storage.store),
+            storage,
+            activation,
+            openai_apps_challenge=settings.openai_apps_challenge,
+        )
     )
