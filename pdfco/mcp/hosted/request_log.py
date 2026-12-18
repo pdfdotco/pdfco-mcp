@@ -112,6 +112,11 @@ TOKEN_PATH = "/token"
 # and as "unrecognized" otherwise. Codes, verifiers, refresh tokens, secrets and
 # the assertion itself are never logged, only the names of the fields.
 FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
+_CONTENT_TYPES = {
+    FORM_CONTENT_TYPE: "form",
+    "application/json": "json",
+    "multipart/form-data": "multipart",
+}
 UNRECOGNIZED = "unrecognized"
 _TOKEN_FIELDS = frozenset(
     {
@@ -171,6 +176,14 @@ def _known(value: str | None, known: frozenset[str]) -> str | None:
     return value if value in known else UNRECOGNIZED
 
 
+def _known_ignoring_case(value: str | None, known: frozenset[str]) -> str | None:
+    """Like `_known`, for header values that clients may send in any case."""
+    if value is None:
+        return None
+    canonical = {k.lower(): k for k in known}
+    return canonical.get(value.lower(), UNRECOGNIZED)
+
+
 def _authorization_scheme(authorization: str | None) -> str | None:
     """`Basic`, `Bearer` or `DPoP`, or "unrecognized"; never the credential.
 
@@ -198,7 +211,7 @@ def _assertion_header(assertion: str) -> dict | None:
         return None
     kid = header.get("kid")
     return {
-        "alg": _known(_text(header.get("alg")), _JWS_ALGORITHMS),
+        "alg": _known_ignoring_case(_text(header.get("alg")), _JWS_ALGORITHMS),
         "kid": (
             None
             if kid is None
@@ -206,7 +219,7 @@ def _assertion_header(assertion: str) -> dict | None:
             if isinstance(kid, str) and _KEY_ID.fullmatch(kid)
             else UNRECOGNIZED
         ),
-        "typ": _known(_text(header.get("typ")), _JWT_TYPES),
+        "typ": _known_ignoring_case(_text(header.get("typ")), _JWT_TYPES),
     }
 
 
@@ -219,7 +232,7 @@ def _text(value) -> str | None:
 def _token_request_shape(scope: Scope, body: bytes) -> dict:
     shape: dict = {
         "authorization_scheme": _authorization_scheme(_header(scope, b"authorization")),
-        "form": False,
+        "content_type": None,
         "form_keys": None,
         "unexpected_field_count": None,
         "grant_type": None,
@@ -227,14 +240,17 @@ def _token_request_shape(scope: Scope, body: bytes) -> dict:
         "client_assertion_type": None,
         "assertion": None,
     }
-    content_type = (_header(scope, b"content-type") or "").split(";", 1)[0]
-    if content_type.strip().lower() != FORM_CONTENT_TYPE:
+    content_type = _header(scope, b"content-type")
+    if content_type is not None:
+        media_type = content_type.split(";", 1)[0].strip().lower()
+        shape["content_type"] = _CONTENT_TYPES.get(media_type, UNRECOGNIZED)
+    # Only a form is parsed: it is what the token endpoint accepts.
+    if shape["content_type"] != "form":
         return shape
     try:
         form = parse_qs(body.decode("utf-8"), keep_blank_values=True)
     except UnicodeDecodeError:
         return shape
-    shape["form"] = True
     shape["form_keys"] = sorted(name for name in form if name in _TOKEN_FIELDS)
     shape["unexpected_field_count"] = sum(
         1 for name in form if name not in _TOKEN_FIELDS

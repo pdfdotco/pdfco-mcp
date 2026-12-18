@@ -201,7 +201,7 @@ async def test_a_refused_token_request_logs_the_reason_and_its_shape(
         "error": response.json()["error"],
         "error_description": response.json()["error_description"],
         "authorization_scheme": None,
-        "form": True,
+        "content_type": "form",
         "form_keys": sorted(form),
         "unexpected_field_count": 0,
         "grant_type": "authorization_code",
@@ -287,7 +287,7 @@ async def test_a_body_that_is_not_a_form_is_not_parsed(serve, events, everything
             headers={"Content-Type": "application/json"},
         )
     [line] = refusals(events())
-    assert line["form"] is False
+    assert line["content_type"] == "json"
     assert line["form_keys"] is None
     assert line["grant_type"] is None
     text = "\n".join(r.getMessage() for r in everything)
@@ -332,6 +332,34 @@ async def test_unexpected_names_and_values_stay_out_of_the_line(
         "secret kid",
     ):
         assert secret not in text, secret
+
+
+async def test_header_values_are_recognized_in_any_case(serve, events):
+    header = {"alg": "rs256", "kid": "key-1", "typ": "jwt"}
+    async with serve() as http:
+        await http.post(
+            "/token",
+            data={"client_assertion": f"{b64url(header)}.e30.sig"},
+            headers={
+                "Content-Type": "Application/X-WWW-Form-Urlencoded; charset=utf-8"
+            },
+        )
+    [line] = refusals(events())
+    assert line["content_type"] == "form"
+    assert line["assertion"] == {"alg": "RS256", "kid": "key-1", "typ": "JWT"}
+
+
+async def test_an_unknown_content_type_is_not_named(serve, events, everything):
+    async with serve() as http:
+        await http.post(
+            "/token",
+            content=b"secret-body",
+            headers={"Content-Type": "application/x-secret-type"},
+        )
+    [line] = refusals(events())
+    assert line["content_type"] == "unrecognized"
+    text = "\n".join(r.getMessage() for r in everything)
+    assert "x-secret-type" not in text and "secret-body" not in text
 
 
 async def test_a_successful_sign_in_logs_no_refusal(serve, oauth, events):
