@@ -11,7 +11,7 @@ import pdfco.mcp as entry
 import pdfco.mcp.hosted.request_log as request_log
 from pdfco.mcp.hosted.activation import Activation
 
-from .flow import mcp_client, sign_in
+from .flow import mcp_client, register_client, sign_in
 from .test_hosted_outage import refresh
 from .test_hosted_startup import ENV
 
@@ -408,3 +408,66 @@ def test_configure_logging_keeps_httpx_quiet(monkeypatch):
         logging.getLogger("httpx").setLevel(saved[3])
         logging.getLogger().handlers[:] = saved[4]
         logging.getLogger().setLevel(saved[5])
+
+
+@pytest.mark.parametrize(
+    ("description", "logged"),
+    [
+        ("incorrect code_verifier", "incorrect code_verifier"),
+        (
+            "Invalid client_assertion_type: expected "
+            "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            "Invalid client_assertion_type: expected "
+            "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        ),
+        (
+            "Invalid client assertion: Assertion replay detected: jti secret-jti already used",
+            "Invalid client assertion: Assertion replay detected: jti … already used",
+        ),
+        (
+            "Invalid client assertion: No matching key found for kid=secret-kid in JWKS",
+            "Invalid client assertion: No matching key found for kid=… in JWKS",
+        ),
+        (
+            "Invalid client assertion: Unsupported assertion algorithm: 'secret-alg'",
+            "Invalid client assertion: Unsupported assertion algorithm: …",
+        ),
+        (
+            ": Input tag 'secret-grant' found using 'grant_type' does not match any of "
+            "the expected tags: 'authorization_code', 'refresh_token'",
+            ": Input tag '…' found using 'grant_type' does not match any of the expected tags",
+        ),
+        (
+            "authorization_code.code: Field required\n"
+            "authorization_code.redirect_uri: Input should be a valid URL, "
+            "relative URL without a base",
+            "authorization_code.code: Field required\n"
+            "authorization_code.redirect_uri: Input should be a valid URL, "
+            "relative URL without a base",
+        ),
+        ("A message added in a later release: secret-value", "unrecognized"),
+        ("authorization_code.code: Value error, secret-value", "unrecognized"),
+        (["not", "a", "string"], "unrecognized"),
+        (None, None),
+    ],
+)
+def test_only_known_error_descriptions_are_logged_and_request_values_are_masked(
+    description, logged
+):
+    assert request_log._known_description(description) == logged
+
+
+async def test_an_invalid_grant_type_is_not_repeated_in_the_line(serve, events):
+    async with serve() as http:
+        registered = await register_client(http, "http://localhost:3000/callback")
+        client_id = registered.json()["client_id"]
+        response = await http.post(
+            "/token",
+            data={"grant_type": "secret-grant", "client_id": client_id},
+        )
+    assert "secret-grant" in response.text  # the server still tells the client
+    [line] = refusals(events())
+    assert line["error_description"] == (
+        ": Input tag '…' found using 'grant_type' does not match any of the expected tags"
+    )
+    assert "secret-grant" not in json.dumps(line)

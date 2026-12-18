@@ -145,7 +145,8 @@ _GRANT_TYPES = frozenset(
         "urn:ietf:params:oauth:grant-type:device_code",
     }
 )
-_ASSERTION_TYPES = frozenset({"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"})
+JWT_BEARER_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+_ASSERTION_TYPES = frozenset({JWT_BEARER_ASSERTION_TYPE})
 _AUTHORIZATION_SCHEMES = {"basic": "Basic", "bearer": "Bearer", "dpop": "DPoP"}
 _JWS_ALGORITHMS = frozenset(
     {
@@ -271,6 +272,127 @@ def _token_request_shape(scope: Scope, body: bytes) -> dict:
     return shape
 
 
+# The error descriptions the MCP SDK and fastmcp give for a refused token
+# request, as of the versions this package locks. "{}" marks a value the
+# message is built from; some of those come from the request (a grant_type,
+# an assertion's jti or kid), so they are logged as "…" and the rest of the
+# message as is. A description that matches none of these is logged as
+# "unrecognized", so a new message in a later release cannot bring a value
+# into the line unchecked.
+_ASSERTION_PROBLEMS = (
+    "Invalid JWT assertion",
+    "Invalid JWT assertion: {}",
+    "Unsupported assertion algorithm: {}",
+    "CIMD document must have jwks_uri or jwks for private_key_jwt",
+    "Assertion must include exp claim",
+    "Assertion has expired",
+    "Assertion iat is in the future",
+    "Assertion lifetime too long: {}s (max {}s)",
+    "Assertion exp too far in future (max {}s)",
+    "Assertion sub claim must be {}",
+    "Assertion must include jti claim",
+    "Assertion replay detected: jti {} already used",
+    "Server overloaded, please retry",
+    "Failed to extract key ID from token: {}",
+    "JWKS document contains no keys",
+    "No matching key found for kid={} in JWKS",
+    "Failed to convert JWK to PEM: {}",
+    "Client must have CIMD document for private_key_jwt",
+    "CIMD document must specify private_key_jwt auth method",
+)
+_TOKEN_ERROR_DESCRIPTIONS = (
+    # mcp.server.auth.handlers.token
+    "Unsupported grant type (supported grant types are {})",
+    "authorization code does not exist",
+    "authorization code has expired",
+    "redirect_uri did not match the one used when creating auth code",
+    "incorrect code_verifier",
+    "refresh token does not exist",
+    "refresh token has expired",
+    "cannot request scope `{}` not provided by refresh token",
+    "The JWT bearer grant is not supported by this authorization server",
+    "The JWT bearer grant requires a confidential client",
+    # mcp.server.auth.middleware.client_auth
+    "Missing client_id",
+    "Invalid client_id",
+    "Missing or invalid Basic authentication in Authorization header",
+    "Client ID mismatch in Basic auth",
+    "Invalid Basic authentication header",
+    "Unsupported auth method: {}",
+    "Client is registered for secret-based authentication but has no stored secret",
+    "Client secret is required",
+    "Invalid client_secret",
+    "Client secret has expired",
+    # fastmcp.server.auth.auth (private_key_jwt client authentication)
+    "Missing client_assertion",
+    "Invalid client assertion",
+    "Missing client assertion subject",
+    "Invalid client_assertion_type: expected " + JWT_BEARER_ASSERTION_TYPE,
+    "Client does not use private_key_jwt",
+    *("Invalid client assertion: " + problem for problem in _ASSERTION_PROBLEMS),
+    # fastmcp.server.auth.oauth_proxy
+    "Authorization code not found",
+    "Client ID is required",
+    "Invalid identity assertion",
+    "Resource does not match this server",
+    "Invalid refresh token",
+    "Refresh token mapping not found",
+    "Upstream token not found",
+    "Refresh not supported for this token",
+    "Upstream refresh token was rejected",
+    "Upstream access token has a non-positive expires_in",
+)
+
+
+def _template_pattern(template: str) -> re.Pattern[str]:
+    return re.compile(
+        "(?:.*?)".join(re.escape(part) for part in template.split("{}")), re.DOTALL
+    )
+
+
+_DESCRIPTION_TEMPLATES = tuple(
+    (_template_pattern(t), t.replace("{}", "…")) for t in _TOKEN_ERROR_DESCRIPTIONS
+)
+
+# A request that fails the SDK's form validation is described one problem per
+# line as "<field path>: <pydantic message>". The field path is made of the
+# model's own names; of pydantic's messages only those that never repeat the
+# input are kept, and the one that does (an unknown grant_type) is masked.
+_VALIDATION_LINE = re.compile(r"([A-Za-z_.:-]*): (.*)", re.DOTALL)
+_GRANT_TAG = _template_pattern(
+    "Input tag '{}' found using 'grant_type' does not match any of the expected tags: {}"
+)
+_VALIDATION_MESSAGES = re.compile(
+    r"Field required|Input should be a valid \w+(?:, [\w ]+)?"
+    r"|Input should be '[\w:.-]+'(?:, '[\w:.-]+')*(?: or '[\w:.-]+')?"
+    r"|String should have (?:at least|at most) \d+ characters?"
+)
+
+
+def _known_description(description: object) -> str | None:
+    """Return the description with request values masked, or "unrecognized"."""
+    if description is None:
+        return None
+    if not isinstance(description, str):
+        return UNRECOGNIZED
+    for pattern, masked in _DESCRIPTION_TEMPLATES:
+        if pattern.fullmatch(description):
+            return masked
+    lines = description.split("\n")
+    known = []
+    for line in lines:
+        match = _VALIDATION_LINE.fullmatch(line)
+        if match is None:
+            return UNRECOGNIZED
+        path, message = match.groups()
+        if _GRANT_TAG.fullmatch(message):
+            message = "Input tag '…' found using 'grant_type' does not match any of the expected tags"
+        elif not _VALIDATION_MESSAGES.fullmatch(message):
+            return UNRECOGNIZED
+        known.append(f"{path}: {message}")
+    return "\n".join(known)
+
+
 def _token_error(body: bytes) -> dict:
     try:
         error = json.loads(body)
@@ -278,7 +400,10 @@ def _token_error(body: bytes) -> dict:
         return {"error": None, "error_description": None}
     if not isinstance(error, dict):
         error = {}
-    return {k: error.get(k) for k in ("error", "error_description")}
+    return {
+        "error": error.get("error"),
+        "error_description": _known_description(error.get("error_description")),
+    }
 
 
 class TokenRefusalLogMiddleware:
