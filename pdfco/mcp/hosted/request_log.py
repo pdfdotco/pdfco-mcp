@@ -13,6 +13,7 @@ import base64
 import binascii
 import json
 import logging
+import re
 import time
 import uuid
 from contextvars import ContextVar
@@ -106,14 +107,86 @@ class RequestLogMiddleware:
 
 TOKEN_PATH = "/token"
 
-# Form fields whose values are logged. Everything else is logged by name only:
-# codes, verifiers, refresh tokens, secrets and the assertion itself never are.
-_LOGGED_TOKEN_FIELDS = ("grant_type", "client_id", "client_assertion_type")
-_LOGGED_ASSERTION_HEADER = ("alg", "kid", "typ")
+# Only fixed vocabulary reaches the log. A refused request can carry anything,
+# so client-supplied text is logged only when it is one of these known values,
+# and as "unrecognized" otherwise. Codes, verifiers, refresh tokens, secrets and
+# the assertion itself are never logged, only the names of the fields.
+FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
+UNRECOGNIZED = "unrecognized"
+_TOKEN_FIELDS = frozenset(
+    {
+        "grant_type",
+        "code",
+        "redirect_uri",
+        "code_verifier",
+        "client_id",
+        "client_secret",
+        "client_assertion_type",
+        "client_assertion",
+        "refresh_token",
+        "scope",
+        "resource",
+        "assertion",
+    }
+)
+_GRANT_TYPES = frozenset(
+    {
+        "authorization_code",
+        "refresh_token",
+        "client_credentials",
+        "password",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        "urn:ietf:params:oauth:grant-type:token-exchange",
+        "urn:ietf:params:oauth:grant-type:device_code",
+    }
+)
+_ASSERTION_TYPES = frozenset({"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"})
+_AUTHORIZATION_SCHEMES = {"basic": "Basic", "bearer": "Bearer", "dpop": "DPoP"}
+_JWS_ALGORITHMS = frozenset(
+    {
+        "RS256",
+        "RS384",
+        "RS512",
+        "PS256",
+        "PS384",
+        "PS512",
+        "ES256",
+        "ES384",
+        "ES512",
+        "EdDSA",
+        "HS256",
+        "HS384",
+        "HS512",
+        "none",
+    }
+)
+_JWT_TYPES = frozenset({"JWT", "client-authentication+jwt"})
+# A key id is the client's public key label; anything else is not logged.
+_KEY_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+
+
+def _known(value: str | None, known: frozenset[str]) -> str | None:
+    if value is None:
+        return None
+    return value if value in known else UNRECOGNIZED
+
+
+def _authorization_scheme(authorization: str | None) -> str | None:
+    """`Basic`, `Bearer` or `DPoP`, or "unrecognized"; never the credential.
+
+    A header with no space after the first word is a bare value, which may be
+    the credential itself, so it is never treated as a scheme.
+    """
+    if authorization is None:
+        return None
+    scheme, space, rest = authorization.partition(" ")
+    if not space or not rest.strip():
+        return UNRECOGNIZED
+    return _AUTHORIZATION_SCHEMES.get(scheme.lower(), UNRECOGNIZED)
 
 
 def _assertion_header(assertion: str) -> dict | None:
-    """The JWT header of a client assertion; never its payload or signature."""
+    """Known values from a client assertion's JWT header; never its payload or signature."""
     try:
         segment = assertion.split(".", 1)[0]
         header = json.loads(
@@ -123,26 +196,61 @@ def _assertion_header(assertion: str) -> dict | None:
         return None
     if not isinstance(header, dict):
         return None
+    kid = header.get("kid")
     return {
-        k: header[k] for k in _LOGGED_ASSERTION_HEADER if isinstance(header.get(k), str)
+        "alg": _known(_text(header.get("alg")), _JWS_ALGORITHMS),
+        "kid": (
+            None
+            if kid is None
+            else kid
+            if isinstance(kid, str) and _KEY_ID.fullmatch(kid)
+            else UNRECOGNIZED
+        ),
+        "typ": _known(_text(header.get("typ")), _JWT_TYPES),
     }
+
+
+def _text(value) -> str | None:
+    if value is None:
+        return None
+    return value if isinstance(value, str) else UNRECOGNIZED
 
 
 def _token_request_shape(scope: Scope, body: bytes) -> dict:
-    authorization = _header(scope, b"authorization")
     shape: dict = {
-        "authorization_scheme": authorization.split(" ", 1)[0]
-        if authorization
-        else None
+        "authorization_scheme": _authorization_scheme(_header(scope, b"authorization")),
+        "form": False,
+        "form_keys": None,
+        "unexpected_field_count": None,
+        "grant_type": None,
+        "client_id": None,
+        "client_assertion_type": None,
+        "assertion": None,
     }
+    content_type = (_header(scope, b"content-type") or "").split(";", 1)[0]
+    if content_type.strip().lower() != FORM_CONTENT_TYPE:
+        return shape
     try:
         form = parse_qs(body.decode("utf-8"), keep_blank_values=True)
     except UnicodeDecodeError:
-        form = {}
-    shape["form_keys"] = sorted(form)
-    for name in _LOGGED_TOKEN_FIELDS:
-        shape[name] = form[name][0] if name in form else None
-    assertion = form.get("client_assertion", [None])[0]
+        return shape
+    shape["form"] = True
+    shape["form_keys"] = sorted(name for name in form if name in _TOKEN_FIELDS)
+    shape["unexpected_field_count"] = sum(
+        1 for name in form if name not in _TOKEN_FIELDS
+    )
+
+    def first(name: str) -> str | None:
+        return form[name][0] if name in form else None
+
+    shape["grant_type"] = _known(first("grant_type"), _GRANT_TYPES)
+    # The client's identifier: a public URL for CIMD clients, a server-issued
+    # id for registered ones. Without it a refusal cannot be tied to a client.
+    shape["client_id"] = first("client_id")
+    shape["client_assertion_type"] = _known(
+        first("client_assertion_type"), _ASSERTION_TYPES
+    )
+    assertion = first("client_assertion")
     shape["assertion"] = _assertion_header(assertion) if assertion else None
     return shape
 

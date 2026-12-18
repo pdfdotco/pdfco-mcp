@@ -201,7 +201,9 @@ async def test_a_refused_token_request_logs_the_reason_and_its_shape(
         "error": response.json()["error"],
         "error_description": response.json()["error_description"],
         "authorization_scheme": None,
+        "form": True,
         "form_keys": sorted(form),
+        "unexpected_field_count": 0,
         "grant_type": "authorization_code",
         "client_id": UNKNOWN_CLIENT,
         "client_assertion_type": None,
@@ -251,6 +253,85 @@ async def test_a_malformed_assertion_is_logged_without_its_header(serve, events)
     [line] = refusals(events())
     assert line["assertion"] is None
     assert line["status"] >= 400
+
+
+@pytest.mark.parametrize(
+    ("authorization", "logged"),
+    [
+        ("rawsecret-credential", "unrecognized"),
+        ("Digest rawsecret-credential", "unrecognized"),
+        ("bearer rawsecret-credential", "Bearer"),
+        ("Basic ", "unrecognized"),
+    ],
+)
+async def test_only_a_known_authorization_scheme_is_logged(
+    serve, events, everything, authorization, logged
+):
+    async with serve() as http:
+        await http.post(
+            "/token",
+            data={"grant_type": "authorization_code"},
+            headers={"Authorization": authorization},
+        )
+    [line] = refusals(events())
+    assert line["authorization_scheme"] == logged
+    text = "\n".join(r.getMessage() for r in everything)
+    assert "rawsecret-credential" not in text
+
+
+async def test_a_body_that_is_not_a_form_is_not_parsed(serve, events, everything):
+    async with serve() as http:
+        await http.post(
+            "/token",
+            content=b'{"secret-field-name": "secret-value"}',
+            headers={"Content-Type": "application/json"},
+        )
+    [line] = refusals(events())
+    assert line["form"] is False
+    assert line["form_keys"] is None
+    assert line["grant_type"] is None
+    text = "\n".join(r.getMessage() for r in everything)
+    assert "secret-field-name" not in text and "secret-value" not in text
+
+
+async def test_unexpected_names_and_values_stay_out_of_the_line(
+    serve, events, everything
+):
+    header = {"alg": "secret-alg", "kid": "secret kid with spaces", "typ": "x"}
+    async with serve() as http:
+        await http.post(
+            "/token",
+            data={
+                "grant_type": "secret-grant",
+                "client_assertion_type": "secret-assertion-type",
+                "client_assertion": f"{b64url(header)}.e30.sig",
+                "secret-field-name": "secret-value",
+            },
+        )
+    [line] = refusals(events())
+    assert line["form_keys"] == [
+        "client_assertion",
+        "client_assertion_type",
+        "grant_type",
+    ]
+    assert line["unexpected_field_count"] == 1
+    assert line["grant_type"] == "unrecognized"
+    assert line["client_assertion_type"] == "unrecognized"
+    assert line["assertion"] == {
+        "alg": "unrecognized",
+        "kid": "unrecognized",
+        "typ": "unrecognized",
+    }
+    text = "\n".join(r.getMessage() for r in everything)
+    for secret in (
+        "secret-grant",
+        "secret-assertion-type",
+        "secret-field-name",
+        "secret-value",
+        "secret-alg",
+        "secret kid",
+    ):
+        assert secret not in text, secret
 
 
 async def test_a_successful_sign_in_logs_no_refusal(serve, oauth, events):
