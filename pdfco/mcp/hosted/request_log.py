@@ -2,17 +2,21 @@
 
 HTTP line: request id, client IP (as the load balancer saw it), method, path
 without the query, status, duration. Tool line: the same request id, tool name,
-user id, duration, outcome.
+user id, duration, outcome. Token refusal line: why POST /token refused a
+request, and the request's field names and non-secret values.
 Tokens, API keys, file URLs, tool arguments and query strings are never logged;
 query strings carry OAuth codes and state (`/auth/callback?code=...`), which is
 also why uvicorn's own access log is turned off in hosted mode.
 """
 
+import base64
+import binascii
 import json
 import logging
 import time
 import uuid
 from contextvars import ContextVar
+from urllib.parse import parse_qs
 
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import Middleware
@@ -98,6 +102,135 @@ class RequestLogMiddleware:
                 duration_ms=round((time.monotonic() - started) * 1000),
             )
             _request_id.reset(token)
+
+
+TOKEN_PATH = "/token"
+
+# Form fields whose values are logged. Everything else is logged by name only:
+# codes, verifiers, refresh tokens, secrets and the assertion itself never are.
+_LOGGED_TOKEN_FIELDS = ("grant_type", "client_id", "client_assertion_type")
+_LOGGED_ASSERTION_HEADER = ("alg", "kid", "typ")
+
+
+def _assertion_header(assertion: str) -> dict | None:
+    """The JWT header of a client assertion; never its payload or signature."""
+    try:
+        segment = assertion.split(".", 1)[0]
+        header = json.loads(
+            base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
+        )
+    except (ValueError, binascii.Error):
+        return None
+    if not isinstance(header, dict):
+        return None
+    return {
+        k: header[k] for k in _LOGGED_ASSERTION_HEADER if isinstance(header.get(k), str)
+    }
+
+
+def _token_request_shape(scope: Scope, body: bytes) -> dict:
+    authorization = _header(scope, b"authorization")
+    shape: dict = {
+        "authorization_scheme": authorization.split(" ", 1)[0]
+        if authorization
+        else None
+    }
+    try:
+        form = parse_qs(body.decode("utf-8"), keep_blank_values=True)
+    except UnicodeDecodeError:
+        form = {}
+    shape["form_keys"] = sorted(form)
+    for name in _LOGGED_TOKEN_FIELDS:
+        shape[name] = form[name][0] if name in form else None
+    assertion = form.get("client_assertion", [None])[0]
+    shape["assertion"] = _assertion_header(assertion) if assertion else None
+    return shape
+
+
+def _token_error(body: bytes) -> dict:
+    try:
+        error = json.loads(body)
+    except ValueError:
+        return {"error": None, "error_description": None}
+    if not isinstance(error, dict):
+        error = {}
+    return {k: error.get(k) for k in ("error", "error_description")}
+
+
+class TokenRefusalLogMiddleware:
+    """Logs why POST /token refused a request, and what the request looked like.
+
+    The SDK answers a refused token request with an OAuth error body but logs
+    nothing, so a client that cannot complete sign-in leaves only a status code
+    behind. This adds one `token_refused` line per 4xx, with the server's own
+    error and the request's shape. It reads the request body and hands the same
+    bytes to the app, and never changes the response.
+    """
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if not (
+            scope["type"] == "http"
+            and scope["method"] == "POST"
+            and scope["path"] == TOKEN_PATH
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        chunks: list[bytes] = []
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                # The client went away before the body arrived; nothing to log.
+                await self.app(scope, _replay([message], receive), send)
+                return
+            chunks.append(message.get("body", b""))
+            if not message.get("more_body", False):
+                break
+        body = b"".join(chunks)
+
+        status = 0
+        response: list[bytes] = []
+
+        async def recording_send(message: Message) -> None:
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            elif message["type"] == "http.response.body" and 400 <= status < 500:
+                response.append(message.get("body", b""))
+            await send(message)
+
+        await self.app(
+            scope,
+            _replay(
+                [{"type": "http.request", "body": body, "more_body": False}], receive
+            ),
+            recording_send,
+        )
+        if 400 <= status < 500:
+            try:
+                emit(
+                    "token_refused",
+                    request_id=_request_id.get(),
+                    status=status,
+                    **_token_error(b"".join(response)),
+                    **_token_request_shape(scope, body),
+                )
+            except Exception:  # logging must never break the response path
+                events.exception("Could not log a refused token request")
+
+
+def _replay(messages: list[Message], receive: Receive) -> Receive:
+    pending = list(messages)
+
+    async def replay() -> Message:
+        if pending:
+            return pending.pop(0)
+        return await receive()
+
+    return replay
 
 
 class ToolCallLogMiddleware(Middleware):

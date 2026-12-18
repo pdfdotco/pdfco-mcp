@@ -38,7 +38,11 @@ from pdfco.mcp.hosted.middleware import (
     log_token_error_response,
     mark_rate_limited,
 )
-from pdfco.mcp.hosted.request_log import RequestLogMiddleware, ToolCallLogMiddleware
+from pdfco.mcp.hosted.request_log import (
+    RequestLogMiddleware,
+    TokenRefusalLogMiddleware,
+    ToolCallLogMiddleware,
+)
 from pdfco.mcp.hosted.settings import HostedSettings
 from pdfco.mcp.hosted.store import MAX_ENTRY_SECONDS, Storage, build_storage
 from pdfco.mcp.hosted.verifier import UserinfoVerifier
@@ -362,8 +366,10 @@ def build_http_app(hosted: FastMCP):
         stateless_http=True,
         middleware=[Middleware(BackendUnavailableMiddleware)],
     )
-    # Added after the app is built, so it wraps everything else and logs every
-    # response, including those the authentication middleware produces.
+    # Added after the app is built, so they wrap everything else. The request
+    # log goes on last, so it is outermost: it logs every response and sets the
+    # request id the token refusal line carries.
+    app.add_middleware(TokenRefusalLogMiddleware)
     app.add_middleware(RequestLogMiddleware)
     return app
 

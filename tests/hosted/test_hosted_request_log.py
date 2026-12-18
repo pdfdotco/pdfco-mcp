@@ -1,5 +1,6 @@
 """S5c: one JSON line per HTTP request and per tool call, nothing sensitive."""
 
+import base64
 import json
 import logging
 import sys
@@ -162,6 +163,103 @@ async def test_nothing_sensitive_reaches_any_log(serve, oauth, everything):
     for secret in secrets:
         assert secret not in text, secret
     assert "code=" not in text and "state=" not in text
+
+
+# Not a URL, so the server does not try to fetch a CIMD document for it.
+UNKNOWN_CLIENT = "unregistered-client"
+ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+
+
+def b64url(data: dict) -> str:
+    return base64.urlsafe_b64encode(json.dumps(data).encode()).rstrip(b"=").decode()
+
+
+def refusals(lines):
+    return [line for line in lines if line["event"] == "token_refused"]
+
+
+async def test_a_refused_token_request_logs_the_reason_and_its_shape(
+    serve, events, everything
+):
+    form = {
+        "grant_type": "authorization_code",
+        "code": "secret-code-123",
+        "code_verifier": "secret-verifier-456",
+        "redirect_uri": "https://client.example/callback",
+        "client_id": UNKNOWN_CLIENT,
+    }
+    async with serve() as http:
+        response = await http.post(
+            "/token", data=form, headers={"X-Amzn-Trace-Id": "Root=1-tok"}
+        )
+    assert response.status_code == 401
+    [line] = refusals(events())
+    assert line == {
+        "event": "token_refused",
+        "request_id": "Root=1-tok",
+        "status": 401,
+        "error": response.json()["error"],
+        "error_description": response.json()["error_description"],
+        "authorization_scheme": None,
+        "form_keys": sorted(form),
+        "grant_type": "authorization_code",
+        "client_id": UNKNOWN_CLIENT,
+        "client_assertion_type": None,
+        "assertion": None,
+    }
+    text = "\n".join(r.getMessage() for r in everything)
+    for secret in ("secret-code-123", "secret-verifier-456"):
+        assert secret not in text, secret
+
+
+async def test_only_the_assertion_header_is_logged(serve, events, everything):
+    header = {"alg": "RS256", "kid": "key-1", "typ": "JWT"}
+    payload = {"iss": UNKNOWN_CLIENT, "sub": UNKNOWN_CLIENT, "jti": "secret-jti-789"}
+    assertion = f"{b64url(header)}.{b64url(payload)}.secret-signature"
+    async with serve() as http:
+        response = await http.post(
+            "/token",
+            data={
+                "grant_type": "authorization_code",
+                "code": "secret-code-123",
+                "client_id": UNKNOWN_CLIENT,
+                "client_assertion_type": ASSERTION_TYPE,
+                "client_assertion": assertion,
+            },
+            headers={"Authorization": "Basic secret-basic-credentials"},
+        )
+    assert response.status_code == 401
+    [line] = refusals(events())
+    assert line["assertion"] == header
+    assert line["client_assertion_type"] == ASSERTION_TYPE
+    assert line["authorization_scheme"] == "Basic"
+    text = "\n".join(r.getMessage() for r in everything)
+    for secret in ("secret-jti-789", "secret-signature", "secret-basic-credentials"):
+        assert secret not in text, secret
+
+
+async def test_a_malformed_assertion_is_logged_without_its_header(serve, events):
+    async with serve() as http:
+        await http.post(
+            "/token",
+            data={
+                "grant_type": "authorization_code",
+                "client_assertion_type": ASSERTION_TYPE,
+                "client_assertion": "not-a-jwt",
+            },
+        )
+    [line] = refusals(events())
+    assert line["assertion"] is None
+    assert line["status"] >= 400
+
+
+async def test_a_successful_sign_in_logs_no_refusal(serve, oauth, events):
+    flow = {}
+    async with serve() as http:
+        await sign_in_and_call(http, oauth, flow)
+        response = await refresh(http, flow)
+        assert response.status_code == 200
+    assert refusals(events()) == []
 
 
 def test_hosted_command_logs_json_and_turns_off_the_access_log(monkeypatch):
