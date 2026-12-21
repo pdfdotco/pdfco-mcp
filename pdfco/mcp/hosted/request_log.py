@@ -273,7 +273,8 @@ def _token_request_shape(scope: Scope, body: bytes) -> dict:
 
 
 # The error descriptions the MCP SDK and fastmcp give for a refused token
-# request, as of the versions this package locks. "{}" marks a value the
+# request, in the versions this package locks and the newest ones it was
+# tested with. "{}" marks a value the
 # message is built from; some of those come from the request (a grant_type,
 # an assertion's jti or kid), so they are logged as "…" and the rest of the
 # message as is. A description that matches none of these is logged as
@@ -301,8 +302,10 @@ _ASSERTION_PROBLEMS = (
     "CIMD document must specify private_key_jwt auth method",
 )
 _TOKEN_ERROR_DESCRIPTIONS = (
-    # mcp.server.auth.handlers.token
+    # mcp.server.auth.handlers.token (2.3 and 2.4)
     "Unsupported grant type (supported grant types are {})",
+    "The grant type is not supported by this authorization server",
+    "Client was not registered with grant type {}",
     "authorization code does not exist",
     "authorization code has expired",
     "redirect_uri did not match the one used when creating auth code",
