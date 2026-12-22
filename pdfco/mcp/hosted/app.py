@@ -1,7 +1,9 @@
 import asyncio
 import base64
 import contextlib
+import json
 import logging
+import time
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from importlib import resources
@@ -10,6 +12,7 @@ from fastmcp import FastMCP
 from fastmcp.server.auth import OAuthProxy
 from fastmcp.server.auth.oauth_proxy.models import UpstreamTokenSet
 from fastmcp.server.auth.oauth_proxy.upstream import AsyncOAuth2Client
+from fastmcp.server.auth.ssrf import SSRFError, SSRFFetchError, ssrf_safe_fetch_response
 from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.transforms import GetToolNext, Transform, Visibility
 from fastmcp.server.transforms.tool_transform import ToolTransform
@@ -103,6 +106,13 @@ USED_CLIENT_SECONDS = REFRESH_TOKEN_SECONDS
 # already issued by then, so a slow store must not hold them back past the
 # client's timeout (Claude waits 10 s for /token).
 KEEP_CLIENT_SECONDS = 2.0
+# How long the token endpoint methods a CIMD document lists are reused before
+# it is read again, and how many documents are remembered.
+CIMD_METHODS_SECONDS = 300
+CIMD_METHODS_ENTRIES = 256
+# The limits fastmcp's own CIMD fetcher uses (CIMDFetcher in fastmcp 4.2).
+CIMD_MAX_BYTES = 5120
+CIMD_TIMEOUT_SECONDS = 10.0
 
 # Local-only tools. upload_file opens a path on the machine the server runs on,
 # which in hosted mode is the container.
@@ -153,6 +163,59 @@ class PdfcoOAuthProxy(OAuthProxy):
         self.mcp_limit = FixedWindowCounter(MCP_REQUESTS_PER_MINUTE)
         self.refresh_limit = FixedWindowCounter(TOKEN_REFRESHES_PER_MINUTE)
         self.register_limit = FixedWindowCounter(REGISTRATIONS_PER_MINUTE)
+        self._cimd_methods: dict[str, tuple[float, frozenset[str]]] = {}
+
+    async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        """Let a CIMD client use `none` when its document lists it.
+
+        A CIMD document may give a preferred method in token_endpoint_auth_method
+        and every method it can use in token_endpoint_auth_methods_supported.
+        fastmcp keeps only the first, so ChatGPT, which prefers private_key_jwt
+        but lists none as well and signs in without an assertion, is refused.
+        The CIMD draft and OpenAI's documentation ask the server to accept any
+        method in the list that it supports; this server supports none and
+        private_key_jwt. Anything else, including a document that cannot be
+        read again, leaves the client as fastmcp resolved it.
+        """
+        client = await super().get_client(client_id)
+        if (
+            client is None
+            or getattr(client, "cimd_document", None) is None
+            or client.token_endpoint_auth_method != "private_key_jwt"
+        ):
+            return client
+        if "none" not in await self._listed_auth_methods(client_id):
+            return client
+        return client.model_copy(update={"token_endpoint_auth_method": "none"})
+
+    async def _listed_auth_methods(self, client_id: str) -> frozenset[str]:
+        """The token_endpoint_auth_methods_supported of a CIMD document, or none."""
+        now = time.monotonic()
+        cached = self._cimd_methods.get(client_id)
+        if cached is not None and now < cached[0]:
+            return cached[1]
+        try:
+            response = await ssrf_safe_fetch_response(
+                client_id,
+                require_path=True,
+                max_size=CIMD_MAX_BYTES,
+                timeout=CIMD_TIMEOUT_SECONDS,
+                overall_timeout=CIMD_TIMEOUT_SECONDS,
+            )
+            document = json.loads(response.content)
+        except (SSRFError, SSRFFetchError, ValueError) as e:
+            logger.warning("Could not read the auth methods of %s: %s", client_id, e)
+            return frozenset()
+        methods = frozenset()
+        if isinstance(document, dict) and document.get("client_id") == client_id:
+            listed = document.get("token_endpoint_auth_methods_supported")
+            if isinstance(listed, list):
+                methods = frozenset(m for m in listed if isinstance(m, str))
+        self._cimd_methods.pop(client_id, None)
+        self._cimd_methods[client_id] = (now + CIMD_METHODS_SECONDS, methods)
+        while len(self._cimd_methods) > CIMD_METHODS_ENTRIES:
+            del self._cimd_methods[next(iter(self._cimd_methods))]
+        return methods
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         retry_after = self.register_limit.hit("all")

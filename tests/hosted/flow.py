@@ -148,17 +148,25 @@ async def register_client(http: httpx.AsyncClient, redirect_uri: str) -> httpx.R
 
 
 async def sign_in(
-    http: httpx.AsyncClient, upstream_code: str, flow: dict | None = None
-) -> str:
+    http: httpx.AsyncClient,
+    upstream_code: str,
+    flow: dict | None = None,
+    *,
+    client_id: str | None = None,
+    redirect_uri: str = "http://localhost:5555/callback",
+    token_status: int = 200,
+) -> str | None:
     """Run DCR, authorize, consent, upstream callback and token exchange; return the JWT.
 
-    `flow` collects the intermediate responses for tests that inspect them.
+    `flow` collects the intermediate responses for tests that inspect them. With
+    `client_id` (a CIMD client) registration is skipped. With a `token_status`
+    other than 200 the token response is kept in `flow` and None is returned.
     """
     flow = {} if flow is None else flow
-    redirect_uri = "http://localhost:5555/callback"
-    registered = await register_client(http, redirect_uri)
-    assert registered.status_code == 201, registered.text
-    client_id = registered.json()["client_id"]
+    if client_id is None:
+        registered = await register_client(http, redirect_uri)
+        assert registered.status_code == 201, registered.text
+        client_id = registered.json()["client_id"]
     verifier, challenge = pkce_pair()
 
     authorize = await http.get(
@@ -204,7 +212,10 @@ async def sign_in(
             "resource": RESOURCE,
         },
     )
-    assert token.status_code == 200, token.text
+    assert token.status_code == token_status, token.text
+    if token_status != 200:
+        flow["token_response"] = token
+        return None
     flow["token"] = token.json()
     flow["client_id"] = client_id
     return flow["token"]["access_token"]
