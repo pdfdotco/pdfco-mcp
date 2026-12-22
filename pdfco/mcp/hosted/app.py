@@ -28,6 +28,10 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse
 
 from pdfco.mcp.hosted.activation import Activation, ActivationMiddleware
+from pdfco.mcp.hosted.client_auth import (
+    TokenAssertionMiddleware,
+    token_request_has_assertion,
+)
 from pdfco.mcp.hosted.limits import (
     MCP_REQUESTS_PER_MINUTE,
     REGISTRATIONS_PER_MINUTE,
@@ -166,7 +170,7 @@ class PdfcoOAuthProxy(OAuthProxy):
         self._cimd_methods: dict[str, tuple[float, frozenset[str]]] = {}
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
-        """Let a CIMD client use `none` when its document lists it.
+        """Let a CIMD client use `none` when its document lists it and it sends no assertion.
 
         A CIMD document may give a preferred method in token_endpoint_auth_method
         and every method it can use in token_endpoint_auth_methods_supported.
@@ -174,14 +178,20 @@ class PdfcoOAuthProxy(OAuthProxy):
         but lists none as well and signs in without an assertion, is refused.
         The CIMD draft and OpenAI's documentation ask the server to accept any
         method in the list that it supports; this server supports none and
-        private_key_jwt. Anything else, including a document that cannot be
-        read again, leaves the client as fastmcp resolved it.
+        private_key_jwt. A token request that carries an assertion keeps
+        private_key_jwt, so fastmcp still verifies it. Anything else, including
+        a document that cannot be read again, leaves the client as fastmcp
+        resolved it.
+
+        Temporary: remove this override and pdfco.mcp.hosted.client_auth once
+        fastmcp chooses the method from token_endpoint_auth_methods_supported.
         """
         client = await super().get_client(client_id)
         if (
             client is None
             or getattr(client, "cimd_document", None) is None
             or client.token_endpoint_auth_method != "private_key_jwt"
+            or token_request_has_assertion.get() is not False
         ):
             return client
         if "none" not in await self._listed_auth_methods(client_id):
@@ -429,9 +439,11 @@ def build_http_app(hosted: FastMCP):
         stateless_http=True,
         middleware=[Middleware(BackendUnavailableMiddleware)],
     )
-    # Added after the app is built, so they wrap everything else. The request
+    # Added after the app is built, so they wrap everything else. The assertion
+    # marker sits innermost of these, next to the token route it informs. The request
     # log goes on last, so it is outermost: it logs every response and sets the
     # request id the token refusal line carries.
+    app.add_middleware(TokenAssertionMiddleware)
     app.add_middleware(TokenRefusalLogMiddleware)
     app.add_middleware(RequestLogMiddleware)
     return app
