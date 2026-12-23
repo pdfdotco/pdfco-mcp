@@ -148,17 +148,29 @@ async def register_client(http: httpx.AsyncClient, redirect_uri: str) -> httpx.R
 
 
 async def sign_in(
-    http: httpx.AsyncClient, upstream_code: str, flow: dict | None = None
-) -> str:
+    http: httpx.AsyncClient,
+    upstream_code: str,
+    flow: dict | None = None,
+    *,
+    client_id: str | None = None,
+    redirect_uri: str = "http://localhost:5555/callback",
+    token_status: int = 200,
+    token_fields: dict | None = None,
+    send_client_id: bool = True,
+) -> str | None:
     """Run DCR, authorize, consent, upstream callback and token exchange; return the JWT.
 
-    `flow` collects the intermediate responses for tests that inspect them.
+    `flow` collects the intermediate responses for tests that inspect them. With
+    `client_id` (a CIMD client) registration is skipped. With a `token_status`
+    other than 200 the token response is kept in `flow` and None is returned.
+    `token_fields` are added to the token request, for a client assertion;
+    `send_client_id=False` leaves client_id out of it, as RFC 7523 allows.
     """
     flow = {} if flow is None else flow
-    redirect_uri = "http://localhost:5555/callback"
-    registered = await register_client(http, redirect_uri)
-    assert registered.status_code == 201, registered.text
-    client_id = registered.json()["client_id"]
+    if client_id is None:
+        registered = await register_client(http, redirect_uri)
+        assert registered.status_code == 201, registered.text
+        client_id = registered.json()["client_id"]
     verifier, challenge = pkce_pair()
 
     authorize = await http.get(
@@ -193,18 +205,22 @@ async def sign_in(
     client_redirect = urlparse(callback.headers["location"])
     code = parse_qs(client_redirect.query)["code"][0]
 
-    token = await http.post(
-        "/token",
-        data={
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": redirect_uri,
-            "client_id": client_id,
-            "code_verifier": verifier,
-            "resource": RESOURCE,
-        },
-    )
-    assert token.status_code == 200, token.text
+    data = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": redirect_uri,
+        "client_id": client_id,
+        "code_verifier": verifier,
+        "resource": RESOURCE,
+        **(token_fields or {}),
+    }
+    if not send_client_id:
+        del data["client_id"]
+    token = await http.post("/token", data=data)
+    assert token.status_code == token_status, token.text
+    if token_status != 200:
+        flow["token_response"] = token
+        return None
     flow["token"] = token.json()
     flow["client_id"] = client_id
     return flow["token"]["access_token"]
