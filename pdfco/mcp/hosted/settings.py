@@ -39,6 +39,8 @@ class HostedSettings:
     # /.well-known/openai-apps-challenge when it verifies the domain. Not a
     # secret: it is served to anyone who asks.
     openai_apps_challenge: str | None = None
+    # PDFCO_MCP_RESULT_LINK_BUCKETS, comma-separated; None means links.DEFAULT_BUCKETS.
+    result_link_buckets: tuple[str, ...] | None = None
 
     def __repr__(self) -> str:
         # Keep the secrets out of tracebacks and logs.
@@ -82,4 +84,7 @@ class HostedSettings:
         values["openai_apps_challenge"] = (
             env.get("PDFCO_MCP_OPENAI_APPS_CHALLENGE", "").strip() or None
         )
+        buckets = env.get("PDFCO_MCP_RESULT_LINK_BUCKETS", "")
+        names = tuple(name.strip() for name in buckets.split(",") if name.strip())
+        values["result_link_buckets"] = names or None
         return cls(**values)
