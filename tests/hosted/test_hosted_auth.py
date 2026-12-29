@@ -218,7 +218,7 @@ async def test_health_check_needs_no_token(serve):
     assert response.status_code == 200
 
 
-async def test_tool_list_is_local_minus_upload_file_without_api_key(serve, oauth):
+async def test_tool_list_is_local_minus_upload_file_and_hidden_arguments(serve, oauth):
     async with Client(local_mcp) as client:
         local = {t.name: t for t in await client.list_tools()}
     async with serve() as http:
@@ -231,11 +231,43 @@ async def test_tool_list_is_local_minus_upload_file_without_api_key(serve, oauth
 
     assert set(hosted) == set(local) - {"upload_file"}
     for name, tool in hosted.items():
-        assert "api_key" not in tool.inputSchema.get("properties", {}), name
+        # Everything else, the PDF's own passwords included, stays as it is locally.
+        assert set(tool.inputSchema.get("properties", {})) == (
+            set(local[name].inputSchema.get("properties", {}))
+            - {"api_key", "httpusername", "httppassword"}
+        ), name
         assert tool.title == local[name].title, name
         assert tool.annotations == local[name].annotations, name
     assert upload.is_error
     assert "Unknown tool" in upload.content[0].text
+
+
+async def test_source_host_credentials_are_rejected_and_never_sent(serve, oauth, api):
+    async with serve() as http:
+        jwt = await sign_in(http, oauth.add_user("alice", "101", "key-alice"))
+        async with mcp_client(http, jwt) as client:
+            result = await client.call_tool(
+                "pdf_info_reader",
+                {
+                    "url": "https://f/1.pdf",
+                    "httpusername": "kim",
+                    "httppassword": "host-secret",
+                },
+                raise_on_error=False,
+            )
+    assert result.is_error
+    assert api.requests == []
+
+
+async def test_the_pdf_password_still_reaches_the_api(serve, oauth, api):
+    async with serve() as http:
+        jwt = await sign_in(http, oauth.add_user("alice", "101", "key-alice"))
+        async with mcp_client(http, jwt) as client:
+            await client.call_tool(
+                "pdf_to_text", {"url": "https://f/1.pdf", "password": "pdf-secret"}
+            )
+    assert api.last_payload["password"] == "pdf-secret"
+    assert "httppassword" not in api.last_payload
 
 
 async def test_rejected_key_tells_a_hosted_user_to_reconnect(serve, oauth, api):

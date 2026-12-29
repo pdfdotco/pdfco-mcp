@@ -123,19 +123,25 @@ CIMD_TIMEOUT_SECONDS = 10.0
 HOSTED_EXCLUDED_TOOLS = {"upload_file"}
 
 
-class HideApiKey(Transform):
-    """Removes the `api_key` argument from every tool that has one.
+# Arguments no hosted tool offers. The key comes from the caller's OAuth session,
+# and the key resolver ignores the argument as well. The HTTP credentials belong
+# to the host of the source file, a third-party service, and the Claude directory
+# does not list servers whose tools ask for those. `password`, `owner_password`
+# and `user_password` protect the PDF itself, so they stay.
+HOSTED_HIDDEN_ARGUMENTS = ("api_key", "httpusername", "httppassword")
 
-    In hosted mode the key comes from the caller's OAuth session, so the
-    argument must not be offered; the key resolver ignores it as well.
-    """
 
-    _config = ToolTransformConfig(arguments={"api_key": ArgTransformConfig(hide=True)})
+class HideArguments(Transform):
+    """Removes HOSTED_HIDDEN_ARGUMENTS from every tool that has any of them."""
 
     def _apply(self, tool: Tool) -> Tool:
-        if "api_key" in tool.parameters.get("properties", {}):
-            return self._config.apply(tool)
-        return tool
+        properties = tool.parameters.get("properties", {})
+        hidden = {
+            name: ArgTransformConfig(hide=True)
+            for name in HOSTED_HIDDEN_ARGUMENTS
+            if name in properties
+        }
+        return ToolTransformConfig(arguments=hidden).apply(tool) if hidden else tool
 
     async def list_tools(self, tools: Sequence[Tool]) -> Sequence[Tool]:
         return [self._apply(tool) for tool in tools]
@@ -390,7 +396,7 @@ def build_hosted_server(
         website_url=HOSTED_WEBSITE,
     )
     hosted.mount(local_mcp)
-    hosted.add_transform(HideApiKey())
+    hosted.add_transform(HideArguments())
     hosted.add_transform(Visibility(False, names=HOSTED_EXCLUDED_TOOLS))
     # The tool enforces these bounds in a hosted session; the schema shows them.
     hosted.add_transform(
