@@ -98,7 +98,8 @@ class RequestLogMiddleware:
                 request_id=request_id,
                 client_ip=_client_ip(scope),
                 method=scope["method"],
-                path=scope["path"],
+                # A result link carries a download URL; log only the route.
+                path="/dl" if scope["path"].startswith("/dl/") else scope["path"],
                 status=status,
                 duration_ms=round((time.monotonic() - started) * 1000),
             )

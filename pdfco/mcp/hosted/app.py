@@ -32,6 +32,12 @@ from pdfco.mcp.hosted.client_auth import (
     TokenAssertionMiddleware,
     token_request_has_assertion,
 )
+from pdfco.mcp.hosted.links import (
+    DEFAULT_BUCKETS,
+    LINK_PATH,
+    ResultLinkMiddleware,
+    ResultLinks,
+)
 from pdfco.mcp.hosted.limits import (
     MCP_REQUESTS_PER_MINUTE,
     REGISTRATIONS_PER_MINUTE,
@@ -362,6 +368,7 @@ def build_hosted_server(
     storage: Storage | None = None,
     activation: Activation = Activation(),
     openai_apps_challenge: str | None = None,
+    result_links: ResultLinks | None = None,
 ) -> FastMCP:
     lifespan = None
     if storage is not None:
@@ -418,6 +425,11 @@ def build_hosted_server(
     # Added first, so it is outermost and also logs calls the activation refuses.
     hosted.add_middleware(ToolCallLogMiddleware())
     hosted.add_middleware(ActivationMiddleware(activation))
+    if result_links is not None:
+        hosted.add_middleware(ResultLinkMiddleware(result_links))
+        hosted.custom_route(
+            f"{LINK_PATH}/{{link}}", methods=["GET"], include_in_schema=False
+        )(result_links.redirect)
     logger.info("Hosted server is %s", activation.describe())
 
     @hosted.custom_route("/healthz", methods=["GET"], include_in_schema=False)
@@ -465,5 +477,10 @@ def build_hosted_app(settings: HostedSettings):
             storage,
             activation,
             openai_apps_challenge=settings.openai_apps_challenge,
+            result_links=ResultLinks(
+                settings.base_url,
+                settings.jwt_signing_key,
+                settings.result_link_buckets or DEFAULT_BUCKETS,
+            ),
         )
     )
