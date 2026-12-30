@@ -1421,7 +1421,7 @@ async def pdf_to_e_invoice(
         description="URL to the source PDF file. Supports publicly accessible links including Google Drive, Dropbox, PDF.co Built-In Files Storage."
     ),
     xml_url: str = Field(
-        description="URL to the invoice XML (CrossIndustryInvoice) to embed. Use a public or temporary presigned URL; the HTTP auth inputs do not apply to it. The XML decides the conformance level (MINIMUM, BASIC WL, BASIC, EN16931 or EXTENDED)."
+        description="URL to the invoice XML (CrossIndustryInvoice) to embed. Use a public or temporary presigned URL. The XML decides the conformance level (MINIMUM, BASIC WL, BASIC, EN16931 or EXTENDED)."
     ),
     profile: Literal["facturx", "zugferd"] = Field(
         description="Invoice profile family: 'facturx' (Factur-X) or 'zugferd' (ZUGFeRD)."
