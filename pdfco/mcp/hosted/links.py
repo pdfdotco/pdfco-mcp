@@ -3,21 +3,28 @@
 PDF.co returns results as S3 presigned URLs. Their signature covers the whole
 query string, so a client that appends anything, as ChatGPT does with
 `utm_source=chatgpt.com`, gets 403 SignatureDoesNotMatch. The hosted server
-therefore hands out `{base_url}/dl/<url>.<signature>` instead, which answers
-with a redirect to the original URL and ignores its own query string.
+therefore hands out `{base_url}/dl/<file name>?u=<url>.<signature>` instead,
+which answers with a redirect to the original URL and ignores every other
+query argument.
 
-Nothing is stored: the link carries the original URL and an HMAC over it. Only
-PDF.co's result bucket is ever a redirect target, and a link the model passes
-back as a tool argument is turned into the original before the tool runs, so
-the PDF.co API receives the same URLs it does today.
+Nothing is stored: the link carries the original URL and an HMAC over it, so
+rotating the JWT signing key invalidates links already handed out. Only
+PDF.co's buckets are ever a redirect target, and a link the model passes back
+as a tool argument is turned into the original before the tool runs, so the
+PDF.co API receives the same URLs it does today. The file name only keeps
+downloads such as `curl -L -O` and the extension working; it is not signed.
+The signed URL sits in the `u` query argument because WAF data protection can
+redact a query argument in sampled requests but not the URI path.
 """
 
 import base64
 import binascii
 import hashlib
 import hmac
+import json
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
@@ -26,6 +33,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 
 LINK_PATH = "/dl"
+LINK_ARGUMENT = "u"
 # PDF.co's result and file-storage buckets, production and stage. Override
 # with PDFCO_MCP_RESULT_LINK_BUCKETS if they ever change.
 DEFAULT_BUCKETS = (
@@ -34,20 +42,17 @@ DEFAULT_BUCKETS = (
     "pdf-temp-files-stage",
     "pdf-user-files-stage",
 )
-_URL_END = r"[^\s\"'<>\\]+"
-
-
-def result_url_pattern(buckets: tuple[str, ...]) -> re.Pattern:
-    """Presigned URLs of these buckets, virtual-hosted or path-style."""
-    names = "|".join(re.escape(b) for b in buckets)
-    region = r"(?:[.-][a-z0-9-]+)?"
-    return re.compile(
-        rf"https://(?:(?:{names})\.s3{region}\.amazonaws\.com/"
-        rf"|s3{region}\.amazonaws\.com/(?:{names})/){_URL_END}"
-    )
-
-
-_KEY_LABEL = b"pdfco-mcp result links v1"
+# Characters of a presigned URL. A comma ends one: tools such as pdf_merge take
+# comma-separated lists, and PDF.co file names never carry a raw comma. An
+# apostrophe does not: the .NET SDK leaves it unencoded in paths.
+_URL_CHARS = r"[^\s\"<>\\,]+"
+_B64URL = r"[A-Za-z0-9_-]+"
+# What a client may add after a link, with `&` or, appending blindly, `?`:
+# utm-style parameters only, so text that follows a link in an argument, such
+# as `)` or `;`, is kept.
+_ADDED_QUERY = r"(?:[?&][A-Za-z0-9_.~%=&+-]*)?"
+_NAME_CHARS = re.compile(r"[^A-Za-z0-9._~%-]")
+NOT_VALID = "This download link is not valid. Run the tool again to get a new link."
 
 
 def _b64(data: bytes) -> str:
@@ -58,6 +63,21 @@ def _unb64(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
+def result_url_pattern(buckets: tuple[str, ...]) -> re.Pattern:
+    """Presigned URLs of these buckets, virtual-hosted or path-style."""
+    names = "|".join(re.escape(b) for b in buckets)
+    region = r"(?:[.-][a-z0-9-]+)?"
+    return re.compile(
+        rf"https://(?:(?:{names})\.s3{region}\.amazonaws\.com/"
+        rf"|s3{region}\.amazonaws\.com/(?:{names})/){_URL_CHARS}"
+    )
+
+
+def _file_name(url: str) -> str:
+    name = urlsplit(url).path.rsplit("/", 1)[-1]
+    return _NAME_CHARS.sub("_", name)[:200] or "file"
+
+
 class ResultLinks:
     def __init__(
         self,
@@ -65,15 +85,14 @@ class ResultLinks:
         signing_key: str,
         buckets: tuple[str, ...] = DEFAULT_BUCKETS,
     ):
-        self._result_url = result_url_pattern(buckets)
         self.prefix = f"{base_url.rstrip('/')}{LINK_PATH}/"
-        self._key = hmac.new(signing_key.encode(), _KEY_LABEL, hashlib.sha256).digest()
-        # A link, and whatever query string a client appended to it.
+        self._key = hmac.new(
+            signing_key.encode(), b"pdfco-mcp result links v1", hashlib.sha256
+        ).digest()
+        self._result_url = result_url_pattern(buckets)
         self._link = re.compile(
             re.escape(self.prefix)
-            + r"([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)(?:\?"
-            + _URL_END
-            + ")?"
+            + rf"[^\s\"'<>\\?,]*\?{LINK_ARGUMENT}=({_B64URL})\.({_B64URL}){_ADDED_QUERY}"
         )
 
     def _sign(self, payload: str) -> str:
@@ -81,10 +100,13 @@ class ResultLinks:
 
     def wrap(self, url: str) -> str:
         payload = _b64(url.encode())
-        return f"{self.prefix}{payload}.{self._sign(payload)}"
+        return f"{self.prefix}{_file_name(url)}?{LINK_ARGUMENT}={payload}.{self._sign(payload)}"
 
     def unwrap(self, payload: str, signature: str) -> str | None:
         """The original URL, or None for a forged or malformed link."""
+        # compare_digest refuses non-ASCII strings, so check the alphabet first.
+        if not (re.fullmatch(_B64URL, payload) and re.fullmatch(_B64URL, signature)):
+            return None
         if not hmac.compare_digest(self._sign(payload), signature):
             return None
         try:
@@ -93,8 +115,14 @@ class ResultLinks:
             return None
         return url if self._result_url.fullmatch(url) else None
 
-    def wrap_text(self, text: str) -> str:
-        return self._result_url.sub(lambda m: self.wrap(m.group(0)), text)
+    def wrap_value(self, value: str) -> str:
+        """Wrap a value that is wholly a result URL or a comma-separated list of them."""
+        parts = value.split(",")
+        if all(self._result_url.fullmatch(part.strip()) for part in parts):
+            return ",".join(
+                part.replace(part.strip(), self.wrap(part.strip())) for part in parts
+            )
+        return value
 
     def unwrap_text(self, text: str) -> str:
         def original(m: re.Match) -> str:
@@ -103,10 +131,13 @@ class ResultLinks:
         return self._link.sub(original, text)
 
     async def redirect(self, request: Request) -> Response:
-        payload, _, signature = request.path_params["link"].rpartition(".")
-        url = self.unwrap(payload, signature) if payload else None
+        # A client that appends `?utm_source=...` blindly extends the value.
+        match = re.match(
+            rf"({_B64URL})\.({_B64URL})", request.query_params.get(LINK_ARGUMENT, "")
+        )
+        url = self.unwrap(*match.groups()) if match else None
         if url is None:
-            return PlainTextResponse("Not found", status_code=404)
+            return PlainTextResponse(NOT_VALID, status_code=404)
         return RedirectResponse(
             url,
             status_code=302,
@@ -130,6 +161,15 @@ class ResultLinkMiddleware(Middleware):
     def __init__(self, links: ResultLinks):
         self.links = links
 
+    def _wrap_text(self, text: str) -> str:
+        # Tool results arrive as JSON text; prose is left alone.
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return self.links.wrap_value(text)
+        wrapped = _map_strings(data, self.links.wrap_value)
+        return text if wrapped == data else json.dumps(wrapped, ensure_ascii=False)
+
     async def on_call_tool(self, context, call_next):
         arguments = context.message.arguments
         if arguments:
@@ -138,12 +178,12 @@ class ResultLinkMiddleware(Middleware):
         if not isinstance(result, ToolResult):
             return result
         content = [
-            block.model_copy(update={"text": self.links.wrap_text(block.text)})
+            block.model_copy(update={"text": self._wrap_text(block.text)})
             if isinstance(block, TextContent)
             else block
             for block in result.content
         ]
-        structured = _map_strings(result.structured_content, self.links.wrap_text)
-        return ToolResult(
-            content=content, structured_content=structured, meta=result.meta
+        structured = _map_strings(result.structured_content, self.links.wrap_value)
+        return result.model_copy(
+            update={"content": content, "structured_content": structured}
         )
