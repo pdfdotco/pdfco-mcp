@@ -3,6 +3,7 @@
 import dataclasses
 import json
 from contextlib import asynccontextmanager
+from urllib.parse import unquote
 
 import httpx
 import pytest
@@ -69,9 +70,28 @@ def test_a_link_names_the_file_and_carries_the_url_in_u():
     assert link == f"{BASE_URL}/dl/out.pdf?u={signed(S3)}"
 
 
-def test_a_file_name_is_reduced_to_safe_characters():
+@pytest.mark.parametrize(
+    ("name", "expected_end"),
+    [
+        ("%EB%B3%B4" * 40 + ".pdf", "%EB%B3%B4.pdf"),
+        ("%EB%B3%B4" * 40, "%EB%B3%B4"),
+        ("a" * 300 + ".pdf", "a.pdf"),
+        ("a" * 300 + "." + "x" * 20, "a"),
+    ],
+)
+def test_a_long_file_name_keeps_its_extension_and_whole_characters(name, expected_end):
+    url = (
+        f"https://pdf-temp-files.s3.us-west-2.amazonaws.com/A/{name}?X-Amz-Signature=1"
+    )
+    shortened = LINKS.wrap(url).removeprefix(f"{BASE_URL}/dl/").split("?")[0]
+    assert shortened.endswith(expected_end)
+    assert len(shortened) <= 200
+    unquote(shortened, errors="strict")
+
+
+def test_a_file_name_is_percent_encoded():
     url = "https://pdf-temp-files.s3.us-west-2.amazonaws.com/A/John's_r%C3%A9port.pdf?X-Amz-Signature=1"
-    assert LINKS.wrap(url).startswith(f"{BASE_URL}/dl/John_s_r%C3%A9port.pdf?u=")
+    assert LINKS.wrap(url).startswith(f"{BASE_URL}/dl/John%27s_r%C3%A9port.pdf?u=")
 
 
 @pytest.mark.parametrize(

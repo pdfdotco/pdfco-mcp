@@ -24,7 +24,7 @@ import hmac
 import json
 import re
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
@@ -51,7 +51,6 @@ _B64URL = r"[A-Za-z0-9_-]+"
 # utm-style parameters only, so text that follows a link in an argument, such
 # as `)` or `;`, is kept.
 _ADDED_QUERY = r"(?:[?&][A-Za-z0-9_.~%=&+-]*)?"
-_NAME_CHARS = re.compile(r"[^A-Za-z0-9._~%-]")
 NOT_VALID = "This download link is not valid. Run the tool again to get a new link."
 
 
@@ -73,9 +72,20 @@ def result_url_pattern(buckets: tuple[str, ...]) -> re.Pattern:
     )
 
 
+_NAME_LIMIT = 200
+
+
 def _file_name(url: str) -> str:
-    name = urlsplit(url).path.rsplit("/", 1)[-1]
-    return _NAME_CHARS.sub("_", name)[:200] or "file"
+    name = unquote(urlsplit(url).path.rsplit("/", 1)[-1]) or "file"
+    stem, dot, extension = name.rpartition(".")
+    if not dot or not stem or len(extension) > 10:
+        stem, extension = name, ""
+    suffix = quote(f".{extension}", safe="") if extension else ""
+    # Shorten the stem a character at a time, so the extension stays and no
+    # character is cut in the middle of its encoding.
+    while stem and len(quote(stem, safe="")) + len(suffix) > _NAME_LIMIT:
+        stem = stem[:-1]
+    return f"{quote(stem, safe='')}{suffix}" or "file"
 
 
 class ResultLinks:
